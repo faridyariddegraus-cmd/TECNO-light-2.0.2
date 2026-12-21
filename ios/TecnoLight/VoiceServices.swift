@@ -82,8 +82,14 @@ final class VoiceServices: NSObject, ObservableObject, AVSpeechSynthesizerDelega
 
     var orionDescription: String {
         guard let voice = orionVoice else { return "ORIÓN local: nenhuma voz portuguesa disponível." }
-        let match = voice.gender == .male ? "aproximação masculina" : "alternativa sem correspondência masculina"
-        return "ORIÓN local: \(voice.name) · \(voice.language) · \(match). Voz do sistema, não modelo neural ORIÓN/Piper."
+        let match = voice.gender == .male ? "voz masculina" : "alternativa sem correspondência masculina"
+        let quality: String
+        switch voice.quality {
+        case .premium: quality = "premium"
+        case .enhanced: quality = "aprimorada"
+        default: quality = "padrão"
+        }
+        return "ORIÓN local: \(voice.name) · \(voice.language) · \(match) · \(quality). Voz do sistema; ouça a amostra para verificar a qualidade."
     }
 
     private func permissions(for token: Int) async -> Bool {

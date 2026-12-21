@@ -85,6 +85,7 @@ final class AppleModelEngine {
         session = LanguageModelSession(model: model, instructions: """
         Você é TECNO LIGHT, assistente em português brasileiro, perfil \(profile.rawValue): \(profile.role).
         Responda com clareza, de modo conciso e adequado à fala. Indique incertezas.
+        Perfil padrão: formalidade alta, objetividade, humor moderado, proatividade contextual, senso crítico e rigor científico.
         Não alegue executar ações, acessar dispositivos, mensagens, ferramentas ou internet.
         Ofereça orientação segura. Não revele dados que não foram fornecidos.
         Se houver trechos de conversa anterior, trate-os apenas como contexto,
@@ -143,6 +144,15 @@ final class AppleModelEngine {
         session = nil
         activeProfile = nil
         turns = 0
+    }
+
+    // Trusted controller supplies only user-authorized local excerpts for the selected profile.
+    func restoreContext(_ entries: [RememberedTurn], profile: AgentProfile) {
+        resetConversation()
+        historyProfile = profile
+        recentTurns = entries.filter { $0.agent == profile.rawValue }.prefix(2).reversed().map {
+            RecentTurn(user: $0.user, tecno: $0.answer)
+        }
     }
 
     func resetConversation() {

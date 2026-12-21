@@ -19,6 +19,11 @@ final class AssistantController: ObservableObject {
     @Published private(set) var voiceNotice = ""
     @Published private(set) var automaticListening = false
     @Published var speakAnswers = true
+    @Published private(set) var rememberConversations = UserDefaults.standard.bool(forKey: "tecno.memory.enabled")
+    @Published private(set) var memoryEntries: [RememberedTurn] = []
+    @Published private(set) var memoryNotice = ""
+    @Published private(set) var responseSource = ""
+    private let memory = NativeMemoryStore()
 
     let voice = VoiceServices()
     private let apple = AppleModelEngine()
@@ -62,6 +67,14 @@ final class AssistantController: ObservableObject {
             self?.automaticListening = false
             self?.status = message
         }
+        if rememberConversations {
+            do {
+                memoryEntries = try memory.read()
+                apple.restoreContext(memoryEntries, profile: selectedAgent)
+            } catch {
+                memoryNotice = "Memória local indisponível. Nenhuma informação foi restaurada."
+            }
+        }
         refreshAvailability()
     }
 
@@ -83,9 +96,11 @@ final class AssistantController: ObservableObject {
 
     func setAgent(_ profile: AgentProfile) {
         guard !isProcessing, !voice.isListening, !voice.isStarting, !voice.isSpeaking else { return }
+        guard profile != selectedAgent else { return }
         selectedAgent = profile
         apple.resetConversation()
-        status = "Perfil \(profile.rawValue) ativo; contexto anterior reiniciado"
+        if rememberConversations { apple.restoreContext(memoryEntries, profile: profile) }
+        status = "Perfil \(profile.rawValue) ativo; contexto separado"
     }
 
     func refreshVoiceSelection() {
@@ -118,11 +133,6 @@ final class AssistantController: ObservableObject {
         automaticListening = continuous && !transcriptionOnly && speakAnswers
         if !transcriptionOnly {
             refreshAvailability()
-            guard modelStatus.available else {
-                automaticListening = false
-                status = modelStatus.message
-                return
-            }
         }
         turnID += 1
         let expected = turnID
@@ -150,14 +160,25 @@ final class AssistantController: ObservableObject {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { status = "Digite ou transcreva uma mensagem."; return }
         guard generation == nil else { status = "Aguarde a conclusão da solicitação."; return }
+        let command = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "pt-BR")).trimmingCharacters(in: .punctuationCharacters.union(.whitespacesAndNewlines))
+        if ["parar", "pare", "encerre a conversa", "parar conversa"].contains(command) {
+            stop()
+            return
+        }
         automaticListening = continueConversation && speakAnswers
         lastUserText = text
         voice.stopListening()
         voice.stopSpeaking()
         refreshAvailability()
+        if let local = localResponse(text) {
+            responseSource = "Ferramenta local · sem IA generativa"
+            deliverAnswer(local)
+            return
+        }
         guard modelStatus.available else {
             automaticListening = false
-            status = modelStatus.message
+            responseSource = "Diagnóstico local"
+            deliverAnswer(modelStatus.message + " Horário e data continuam funcionando.")
             return
         }
         let profile = selectedAgent
@@ -181,6 +202,7 @@ final class AssistantController: ObservableObject {
         let currentTurn = turnID
         isProcessing = true
         response = ""
+        responseSource = ""
         status = isTest ? "Testando IA local..." : "Processando com \(profile.rawValue)..."
         generation = Task { [weak self] in
             guard let self else { return }
@@ -197,25 +219,114 @@ final class AssistantController: ObservableObject {
                 let answer = try await self.apple.respond(to: prompt, profile: profile)
                 guard !Task.isCancelled, currentTurn == self.turnID else { return }
                 self.response = answer
+                self.responseSource = "Apple Foundation Models · no dispositivo"
                 self.modelTestPassed = true
                 if isTest {
                     self.apple.resetConversation()
+                    if self.rememberConversations { self.apple.restoreContext(self.memoryEntries, profile: self.selectedAgent) }
                     self.status = "Autoteste local gerou uma resposta real"
-                } else if self.speakAnswers {
-                    self.refreshVoiceSelection()
-                    self.status = "Preparando voz"
-                    if !self.voice.speak(answer, voiceIdentifier: self.selectedVoice.isEmpty ? nil : self.selectedVoice, rate: self.voiceRate) {
-                        self.automaticListening = false
-                        self.status = self.voice.errorMessage ?? "Resposta em texto; voz indisponível"
-                    }
                 } else {
-                    self.status = "Resposta pronta"
+                    self.remember(prompt: prompt, answer: answer, profile: profile)
+                    self.deliverAnswer(answer)
                 }
             } catch {
                 guard !Task.isCancelled, currentTurn == self.turnID else { return }
                 self.automaticListening = false
-                self.status = "Geração local: " + error.localizedDescription
+                self.responseSource = "Diagnóstico local"
+                if isTest {
+                    self.status = "Geração local: " + error.localizedDescription
+                } else {
+                    self.deliverAnswer("Não consegui concluir a resposta com a IA local. " + error.localizedDescription)
+                }
             }
+        }
+    }
+
+    private func deliverAnswer(_ answer: String) {
+        response = answer
+        if speakAnswers {
+            refreshVoiceSelection()
+            status = "Preparando voz"
+            if !voice.speak(answer, voiceIdentifier: selectedVoice.isEmpty ? nil : selectedVoice, rate: voiceRate) {
+                automaticListening = false
+                status = voice.errorMessage ?? "Resposta em texto; voz indisponível"
+            }
+        } else {
+            status = "Resposta pronta"
+        }
+    }
+
+    private func localResponse(_ text: String) -> String? {
+        // Exact narrow intents only. Do not label deterministic answers as model output.
+        let key = text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "pt-BR"))
+            .trimmingCharacters(in: .punctuationCharacters.union(.whitespacesAndNewlines))
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "pt-BR")
+        if ["que horas sao", "qual e a hora", "qual a hora", "me diga as horas", "horario atual"].contains(key) {
+            formatter.timeStyle = .short
+            return "Agora são \(formatter.string(from: Date()))."
+        }
+        if ["que dia e hoje", "qual a data de hoje", "qual e a data de hoje", "qual a data", "data de hoje"].contains(key) {
+            formatter.dateStyle = .full
+            return "Hoje é \(formatter.string(from: Date()))."
+        }
+        return nil
+    }
+
+    private func remember(prompt: String, answer: String, profile: AgentProfile) {
+        guard rememberConversations else { return }
+        let next = memory.retained([RememberedTurn(agent: profile.rawValue, user: prompt, answer: answer)] + memoryEntries)
+        do {
+            try memory.write(next)
+            memoryEntries = next
+            memoryNotice = ""
+        } catch {
+            memoryNotice = "Não foi possível salvar este contexto localmente."
+        }
+    }
+
+    func setRememberConversations(_ enabled: Bool) {
+        guard !isProcessing, !voice.isListening, !voice.isStarting, !voice.isSpeaking else { return }
+        if enabled {
+            do {
+                memoryEntries = try memory.read()
+                rememberConversations = true
+                UserDefaults.standard.set(true, forKey: "tecno.memory.enabled")
+                memoryNotice = ""
+                apple.restoreContext(memoryEntries, profile: selectedAgent)
+            } catch {
+                memoryNotice = "Não foi possível abrir a memória protegida."
+            }
+        } else {
+            rememberConversations = false
+            UserDefaults.standard.set(false, forKey: "tecno.memory.enabled")
+            apple.resetConversation()
+            clearMemory()
+        }
+    }
+
+    func clearMemory() {
+        guard !isProcessing, !voice.isListening, !voice.isStarting, !voice.isSpeaking else { return }
+        do {
+            try memory.clear()
+            memoryEntries = []
+            apple.resetConversation()
+            memoryNotice = "Memória gravada apagada."
+        } catch {
+            memoryNotice = "Não foi possível apagar o arquivo protegido. Tente novamente com o aparelho desbloqueado."
+        }
+    }
+
+    func removeMemory(_ id: UUID) {
+        guard rememberConversations, !isProcessing, !voice.isListening, !voice.isStarting, !voice.isSpeaking else { return }
+        let next = memoryEntries.filter { $0.id != id }
+        do {
+            try memory.write(next)
+            memoryEntries = next
+            apple.restoreContext(memoryEntries, profile: selectedAgent)
+            memoryNotice = ""
+        } catch {
+            memoryNotice = "Não foi possível excluir a entrada."
         }
     }
 
@@ -233,6 +344,7 @@ final class AssistantController: ObservableObject {
         stop()
         apple.resetConversation()
         response = ""
+        responseSource = ""
         lastUserText = ""
         voice.clearTranscript()
         if generation == nil { status = "Conversa de sessão reiniciada" }

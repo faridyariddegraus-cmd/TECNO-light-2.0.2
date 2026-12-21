@@ -1,4 +1,4 @@
-import {CPU_MODELS, getCpuModel, modelIsCached} from './cpu-catalog.mjs?v=2.0.9';
+import {CPU_MODELS, getCpuModel, modelIsCached, inspectCpuCache} from './cpu-catalog.mjs?v=2.1.0-dev.1';
 import {boundMessages} from './engine.mjs';
 const abortError = () => new DOMException('Operação cancelada.', 'AbortError');
 const MB=1024*1024;
@@ -17,7 +17,7 @@ const defaultEnvironment={
   navigator:globalThis.navigator, secure:globalThis.isSecureContext,
   supported:()=>typeof WebAssembly==='object'&&typeof Worker==='function',
   cache:globalThis.caches, base:globalThis.location?.href,
-  createWorker:()=>new Worker(new URL('./cpu-worker.mjs?v=2.0.9',import.meta.url),{type:'module'}),
+  createWorker:()=>new Worker(new URL('./cpu-worker.mjs?v=2.1.0-dev.1',import.meta.url),{type:'module'}),
 };
 
 export class CpuEngine {
@@ -41,7 +41,10 @@ export class CpuEngine {
       this._probeToken=null;this._models=[];this._status('error','CPU/WASM ou cache local não disponível neste navegador.');
       throw new Error('CPU/WASM ou cache local não disponível neste navegador.');
     }
-    const models=await Promise.all(CPU_MODELS.map(async model=>({...model,cached:await within(modelIsCached(this.env.cache,model.id,this.env.base),5000,false)})));
+    const models=await Promise.all(CPU_MODELS.map(async model=>{
+      const cacheState=await within(inspectCpuCache(this.env.cache,model.id,this.env.base),5000,'unknown');
+      return {...model,cached:cacheState==='verified',recoverable:cacheState==='recoverable',cacheState};
+    }));
     if(this._probeToken!==token)throw abortError();
     this._probeToken=null;this._models=models;
     this._status('idle','Modelos CPU candidatos; compatibilidade e desempenho precisam ser testados.');
@@ -75,7 +78,7 @@ export class CpuEngine {
       try {worker.postMessage({...message,id});} catch(error){finish(error);}
     });
   }
-  async start(id,{allowDownload=false}={}){
+  async start(id,{allowDownload=false,tryIncompleteCache=false}={}){
     if(this.ready&&id===this._model)return id;
     if(this._active||this._pendingStart||this._probeToken)throw new Error('Aguarde a operação anterior.');
     const model=this._models.find(m=>m.id===id);
@@ -84,10 +87,13 @@ export class CpuEngine {
     let worker;
     try {
       this._status('loading','Verificando arquivos locais do modelo CPU.');
-      model.cached=await within(modelIsCached(this.env.cache,id,this.env.base),5000,false);
+      model.cacheState=await within(inspectCpuCache(this.env.cache,id,this.env.base),5000,'unknown');
+      model.cached=model.cacheState==='verified';model.recoverable=model.cacheState==='recoverable';
       if(this._pendingStart!==token)throw abortError();
-      if(!model.cached&&allowDownload!==true)throw new Error('Autorize o download do modelo CPU para iniciar.');
-      if(!model.cached){
+      const recovery=tryIncompleteCache===true&&model.recoverable;
+      const download=allowDownload===true&&!model.cached;
+      if(!model.cached&&!recovery&&!download)throw new Error('Autorize o download do modelo CPU para iniciar.');
+      if(download){
         try{
           const estimate=await within(this.env.navigator?.storage?.estimate?.(),5000,null);
           const free=estimate?.quota-estimate?.usage;
@@ -96,12 +102,13 @@ export class CpuEngine {
       }
       if(this._pendingStart!==token)throw abortError();
       this._dropWorker();
-      this._status('loading',model.cached?'Inicializando modelo CPU em cache.':'Instalando modelo CPU autorizado; aguarde o primeiro teste.');
+      this._status('loading',model.cached?'Inicializando modelo CPU em cache.':!download?'Tentando recuperar arquivos existentes sem baixar pesos.':'Instalando modelo CPU autorizado; aguarde o primeiro teste.');
       worker=this.env.createWorker();this._worker=worker;
-      const result=await this._call(worker,{type:'start',modelId:id,allowDownload:allowDownload===true,conservative:this.conservative},20*60*1000);
+      const result=await this._call(worker,{type:'start',modelId:id,allowDownload:download,conservative:this.conservative},20*60*1000);
       if(this._pendingStart!==token||this._worker!==worker)throw abortError();
       if(result?.tested!==true)throw new Error('O modelo CPU não confirmou uma inferência real.');
       model.cached=await within(modelIsCached(this.env.cache,id,this.env.base),5000,false);
+      model.cacheState=model.cached?'verified':model.cacheState;
       if(this._pendingStart!==token||this._worker!==worker)throw abortError();
       this._model=id;
       this._status('ready',model.cached?'Modelo CPU disponível, com inferência de teste concluída.':'Modelo CPU disponível nesta sessão; os arquivos não ficaram integralmente confirmados em cache.');

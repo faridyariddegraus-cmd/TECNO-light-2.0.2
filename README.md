@@ -1,3 +1,18 @@
+# TECNO LIGHT 2.1.0-dev.1 — Reconstrução integrada (desenvolvimento)
+
+**Estado:** código experimental para validação, não release estável. A publicação Pages anterior não foi substituída. Não há APK/IPA pronto.
+
+- Web: preferência automática por voz portuguesa masculina/qualidade superior quando o catálogo do dispositivo a identifica; eSpeak fica como contingência voluntária. ORIÓN/Faber neural é experimental, com validação de PCM e replay do WAV.
+- Modelos: tentativa de recuperação sem baixar pesos novamente, somente em cache compatível, e inferência de teste antes de anunciar prontidão. O perfil protegido do iPhone continua excluindo modelos pesados e WebGPU; cache Gemma de outro app/origem não é acessível.
+- Projetos: diga "Defina frase de ativação scouting mode" no projeto selecionado e depois "Scouting mode". Diga "Defina estilo de projeto respostas em tópicos" para preferências próprias. Cofre existente é preservado.
+- CONCLAVE reduzido: `/conclave pergunta` faz análise e revisão sequenciais em um modelo local já preparado, sem fingir independência ou uso de ferramentas.
+- iOS: fonte SwiftUI com acesso direto ao modelo Apple quando suportado, sem alternância com Atalhos no aplicativo nativo; memória opcional protegida. Compilação/assinatura e teste físico pendentes.
+- Android: nova base Kotlin de voz local e utilidades; sem Gemma integrado nem APK compilado.
+
+[Relatório de desenvolvimento](docs/reconstruction-21.md) · [Rastreabilidade e portões](docs/traceability-21.md) · [Android](android/README.md) · [iOS](ios/README.md)
+
+## Referência histórica da versão 2.0.9 (não são instruções para a branch 2.1)
+
 # TECNO LIGHT 2.0.9 — Integração VOX Essencial
 
 **Interface web:** https://faridyariddegraus-cmd.github.io/TECNO-light-2.0.2/web/index.html?v=2.0.9

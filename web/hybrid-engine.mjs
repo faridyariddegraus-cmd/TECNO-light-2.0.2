@@ -1,6 +1,6 @@
 // Routes an EXPLICIT selected model to its backend. This is not silent fallback.
 import {ModelEngine as GpuEngine} from './engine.mjs';
-import {CpuEngine} from './cpu-engine.mjs?v=2.0.9';
+import {CpuEngine} from './cpu-engine.mjs?v=2.1.0-dev.1';
 
 export class HybridEngine {
   constructor({onStatus=()=>{},onProgress=()=>{},gpuEnvironment,cpuEnvironment,makeGPU,makeCPU,mobileSafe=false}={}) {
@@ -32,13 +32,26 @@ export class HybridEngine {
     const cpuModels=cpu.status==='fulfilled'?cpu.value.filter(m=>!this.mobileSafe||m.id==='cpu-smollm2-135m-q8'):[];
     const gpuModels=gpu.status==='fulfilled'?gpu.value.map(model=>({...model,backend:'gpu'})):[];
     // Small CPU candidate first on browsers without a supported GPU. Cached first.
-    this._models=[...gpuModels,...cpuModels].sort((a,b)=>Number(b.cached===true)-Number(a.cached===true));
+    this._models=[...gpuModels,...cpuModels].sort((a,b)=>Number(b.cached===true)-Number(a.cached===true)||Number(b.recoverable===true)-Number(a.recoverable===true));
     if(!this._models.length){
       const message='Nenhum modelo local detectado. '+String(cpu.reason?.message||'')+' '+String(gpu.reason?.message||'');
       this._status('error',message);throw new Error(message);
     }
     this._status('idle',gpuModels.length?'Modelos CPU/WebGPU disponíveis para seleção; teste necessário.':this.mobileSafe?'iPhone: modo de memória reduzida; somente o menor modelo CPU experimental.':'WebGPU indisponível. Selecione um modelo CPU experimental; sem download automático.');
     return this.models;
+  }
+  // Recover only the explicitly preferred model (never silently replace it).
+  // A candidate is not "ready" until its backend has generated a test reply.
+  async recoverCached(preferredId=null){
+    if(this.ready){
+      if(preferredId&&this.model!==preferredId)throw new Error('Outro modelo está ativo; descarregue-o antes de recuperar o desejado.');
+      return this.model;
+    }
+    if(!this._models.length)await this.probe();
+    const selected=preferredId?this._models.find(m=>m.id===preferredId):this._models.find(m=>m.cached===true||m.recoverable===true);
+    if(!selected)throw new Error(this.mobileSafe?'Modelo não disponível no perfil protegido deste iPhone. O cache de outros apps/formatos não é acessível; nenhum download iniciado.':'Nenhum modelo compatível em cache foi encontrado; nenhum download iniciado.');
+    if(selected.cached!==true&&selected.recoverable!==true)throw new Error('Não foram encontrados arquivos utilizáveis para o modelo selecionado; nenhum download iniciado.');
+    return this.start(selected.id,{allowDownload:false,tryIncompleteCache:selected.recoverable===true});
   }
   async start(id,options={}){
     if(this._probing||['loading','generating','stopping'].includes(this._state))throw new Error('Aguarde a operação anterior.');

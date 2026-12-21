@@ -172,6 +172,9 @@ export class ModelEngine {
       this._status('loading', candidate.cached === true ? 'Inicializando modelo em cache.' : 'Baixando/inicializando o modelo autorizado.');
       const worker = this.env.createWorker();
       this._worker = worker;
+      // The model cache could be evicted between probe and initialization.
+      // Default-deny worker fetches unless a new installation was authorized.
+      worker.postMessage?.({type:'tecno-cache-policy', allowDownload:allowDownload===true&&candidate.cached!==true});
       const workerFailure = new Promise((_,reject) => {
         failWorker = e => reject(new Error(e?.message || 'Worker de IA indisponível.'));
         worker.addEventListener?.('error', failWorker);

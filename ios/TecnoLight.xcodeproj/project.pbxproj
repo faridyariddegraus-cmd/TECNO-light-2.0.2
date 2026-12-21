@@ -10,6 +10,7 @@
     A10000000000000000000003 = {isa = PBXBuildFile; fileRef = A20000000000000000000003; };
     A10000000000000000000004 = {isa = PBXBuildFile; fileRef = A20000000000000000000004; };
     A10000000000000000000005 = {isa = PBXBuildFile; fileRef = A20000000000000000000005; };
+    A10000000000000000000007 = {isa = PBXBuildFile; fileRef = A20000000000000000000007; };
 /* End PBXBuildFile section */
 /* Begin PBXFileReference section */
     A20000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TecnoLightApp.swift; sourceTree = "<group>"; };
@@ -18,6 +19,7 @@
     A20000000000000000000004 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceServices.swift; sourceTree = "<group>"; };
     A20000000000000000000005 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantController.swift; sourceTree = "<group>"; };
     A20000000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TecnoLight.app; sourceTree = BUILT_PRODUCTS_DIR; };
+    A20000000000000000000007 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeMemoryStore.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 /* Begin PBXFrameworksBuildPhase section */
     A30000000000000000000001 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
@@ -26,7 +28,7 @@
     A40000000000000000000001 = {isa = PBXGroup; children = (A40000000000000000000002, A40000000000000000000003); sourceTree = "<group>"; };
     A40000000000000000000002 = {
      isa = PBXGroup; path = TecnoLight; sourceTree = "<group>";
-     children = (A20000000000000000000001,A20000000000000000000002,A20000000000000000000003,A20000000000000000000004,A20000000000000000000005);
+     children = (A20000000000000000000001,A20000000000000000000002,A20000000000000000000003,A20000000000000000000004,A20000000000000000000005,A20000000000000000000007);
     };
     A40000000000000000000003 = {isa = PBXGroup; children = (A20000000000000000000006); name = Products; sourceTree = "<group>"; };
 /* End PBXGroup section */
@@ -62,7 +64,7 @@
 /* Begin PBXSourcesBuildPhase section */
     A60000000000000000000001 = {
       isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0;
-      files = (A10000000000000000000001,A10000000000000000000002,A10000000000000000000003,A10000000000000000000004,A10000000000000000000005);
+      files = (A10000000000000000000001,A10000000000000000000002,A10000000000000000000003,A10000000000000000000004,A10000000000000000000005,A10000000000000000000007);
     };
 /* End PBXSourcesBuildPhase section */
 /* Begin PBXResourcesBuildPhase section */

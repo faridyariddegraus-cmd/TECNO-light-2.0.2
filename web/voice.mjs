@@ -47,9 +47,21 @@ function chunksOf(text, limit = 220) {
   if (rest) chunks.push(rest);
   return chunks;
 }
+// SpeechSynthesisVoice carries no standardized gender or quality fields.
+// Use conservative, name-based hints for common masculine Brazilian voices;
+// never advertise gender/naturalness as confirmed based on these hints alone.
+export function voiceProfileHints(voice) {
+  const name = String(voice?.name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  return {
+    masculineHint: /(?:^|[^a-z])(?:felipe|ricardo|jorge|antonio|andre|paulo|pedro|bruno|joao|gabriel|male|masculino)(?:$|[^a-z])/.test(name),
+    enhancedHint: /(?:^|[^a-z])(?:premium|enhanced|natural|neural|aprimorada|aprimorado)(?:$|[^a-z])/.test(name)
+  };
+}
 function rank(voice) {
-  return (voice.localService === true ? 8 : 0) +
-    (voice.lang?.toLowerCase() === 'pt-br' ? 4 : portuguese(voice) ? 2 : 0) +
+  const hints = voiceProfileHints(voice);
+  return (voice.localService === true ? 32 : 0) +
+    (voice.lang?.toLowerCase() === 'pt-br' ? 16 : portuguese(voice) ? 4 : 0) +
+    (hints.masculineHint ? 8 : 0) + (hints.enhancedHint ? 2 : 0) +
     (voice.default ? 1 : 0);
 }
 export class Voice {
@@ -131,10 +143,10 @@ export class Voice {
     return d.recognition && ((d.localRecognition && !['unavailable','downloadable','downloading'].includes(this.localRecognitionState)) || allowNetwork === true);
   }
 
-  _selection({voiceURI = '', allowNetwork = false} = {}) {
+  _selection({voiceURI = '', allowNetwork = false} = {}, refresh = false) {
     const synth = this.synthesis, Utterance = this.env.SpeechSynthesisUtterance;
     if (!synth || !Utterance) throw new VoiceError('Síntese de voz indisponível neste navegador.', 'unsupported');
-    const allowed = this._voices().filter(v => allowNetwork === true || v.localService === true);
+    const allowed = this._voices(refresh).filter(v => allowNetwork === true || v.localService === true);
     let selected = voiceURI ? allowed.find(v => v.voiceURI === voiceURI) : null;
     if (voiceURI && !selected) throw new VoiceError('Voz selecionada indisponível ou não autorizada para uso local.', 'voice-unavailable');
     selected ||= allowed.filter(portuguese).sort((a, b) => rank(b) - rank(a))[0];
@@ -331,7 +343,9 @@ export class Voice {
     text = String(text ?? '').trim();
     if (!text) return Promise.reject(new VoiceError('Não há texto para reproduzir.', 'empty'));
     let selection;
-    try { selection = this._selection(options); }
+    // Refresh on actual playback, because some mobile engines publish voices
+    // asynchronously without emitting voiceschanged. UI diagnostics stay cached.
+    try { selection = this._selection(options, true); }
     catch (error) { return Promise.reject(error); }
     const {synth, Utterance, selected, key} = selection;
     const rate = Number.isFinite(Number(options.rate)) ? Math.min(1.3, Math.max(0.7, Number(options.rate))) : 1;

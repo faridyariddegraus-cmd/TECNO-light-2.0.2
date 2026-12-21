@@ -1,52 +1,52 @@
-/* TECNO LIGHT 2.0.9: offline cache for the public UI only.
+/* TECNO LIGHT 2.1.0-dev.1: offline cache for the public UI only.
  * No model weights, downloads, private data, speech, or external resources.
  * Bump SHELL_VERSION any time the list or contents of shell assets changes.
  */
 const SCOPE = new URL(self.registration.scope);
-const SHELL_VERSION = '2026-12-21-vox-essential-1';
+const SHELL_VERSION = '2026-12-21-tecno-21-dev1';
 const CACHE_PREFIX = 'tecno-light-202-shell:' + SCOPE.href + ':';
 const CACHE_NAME = CACHE_PREFIX + SHELL_VERSION;
 const INDEX = new URL('index.html', SCOPE).href;
-const RELEASE_INDEX = new URL('index.html?v=2.0.9', SCOPE).href;
+const RELEASE_INDEX = new URL('index.html?v=2.1.0-dev.1', SCOPE).href;
 const STATIC_ASSETS = [
   'index.html',
-  'index.html?v=2.0.9',
+  'index.html?v=2.1.0-dev.1',
   'style.css',
-  'style.css?v=2.0.9',
+  'style.css?v=2.1.0-dev.1',
   'main.js',
-  'main.js?v=2.0.9',
+  'main.js?v=2.1.0-dev.1',
   'engine.mjs',
   'hybrid-engine.mjs',
-  'hybrid-engine.mjs?v=2.0.9',
+  'hybrid-engine.mjs?v=2.1.0-dev.1',
   'cpu-engine.mjs',
-  'cpu-engine.mjs?v=2.0.9',
+  'cpu-engine.mjs?v=2.1.0-dev.1',
   'cpu-catalog.mjs',
-  'cpu-catalog.mjs?v=2.0.9',
+  'cpu-catalog.mjs?v=2.1.0-dev.1',
   'cpu-worker.mjs',
-  'cpu-worker.mjs?v=2.0.9',
+  'cpu-worker.mjs?v=2.1.0-dev.1',
   'model-worker.mjs',
   'voice.mjs',
-  'voice.mjs?v=2.0.9',
+  'voice.mjs?v=2.1.0-dev.1',
   'orion.mjs',
-  'orion.mjs?v=2.0.9',
+  'orion.mjs?v=2.1.0-dev.1',
   'orion-worker.mjs',
-  'orion-worker.mjs?v=2.0.9',
+  'orion-worker.mjs?v=2.1.0-dev.1',
   'memory.mjs',
-  'memory.mjs?v=2.0.9',
+  'memory.mjs?v=2.1.0-dev.1',
   'vault.mjs',
   'turn.mjs',
-  'turn.mjs?v=2.0.9',
+  'turn.mjs?v=2.1.0-dev.1',
   'apple-shortcut.mjs',
-  'apple-shortcut.mjs?v=2.0.9',
+  'apple-shortcut.mjs?v=2.1.0-dev.1',
   'local-tools.mjs',
-  'local-tools.mjs?v=2.0.9',
+  'local-tools.mjs?v=2.1.0-dev.1',
   'pwa.mjs',
   'maestrus.mjs',
-  'maestrus.mjs?v=2.0.9',
+  'maestrus.mjs?v=2.1.0-dev.1',
   'essential-voice.mjs',
-  'essential-voice.mjs?v=2.0.9',
+  'essential-voice.mjs?v=2.1.0-dev.1',
   'recovery.mjs',
-  'recovery.mjs?v=2.0.9',
+  'recovery.mjs?v=2.1.0-dev.1',
   'manifest.webmanifest',
   'icon.svg',
   'icon-192.png',
