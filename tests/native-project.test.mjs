@@ -57,3 +57,56 @@ test('Native startup prepares Apple model without launching Shortcuts, ORION pre
  assert.match(speech,/pitchMultiplier = 0\.88/);
  assert.doesNotMatch(ui,/shortcuts:\/\//);
 });
+
+test('Native speech ends capture, drains final transcription and ignores cancelled turns', () => {
+  const speech = read('ios/TecnoLight/VoiceServices.swift');
+  const finish = speech.slice(speech.indexOf('func finishTurn()'), speech.indexOf('private func completeTurn('));
+  assert.match(finish, /stopCapture\(\)[\s\S]*request\?\.endAudio\(\)/);
+  assert.match(finish, /finalizationTimeout = Task/);
+  assert.doesNotMatch(finish, /recognitionTask\?\.cancel\(\)/);
+  assert.match(speech, /if final \{\s*self\.completeTurn\(token: token\)/);
+  assert.match(speech, /guard generation == token, isListening else \{ return \}/);
+  assert.match(speech, /finalizationTimeout\?\.cancel\(\)/);
+});
+
+test('Native Stop and audio interruption invalidate automatic microphone rearming', () => {
+  const ctl = read('ios/TecnoLight/AssistantController.swift');
+  const speech = read('ios/TecnoLight/VoiceServices.swift');
+  const ui = read('ios/TecnoLight/ContentView.swift');
+  assert.match(ctl, /self\.turnID == expected, self\.automaticListening/);
+  assert.match(ctl, /func stop\(\) \{\s*automaticListening = false[\s\S]*turnID \+= 1/);
+  assert.match(speech, /AVAudioSession\.interruptionNotification/);
+  assert.match(speech, /AVAudioSession\.RouteChangeReason\(rawValue: raw\) == \.oldDeviceUnavailable/);
+  assert.match(speech, /func interruptAudio\([\s\S]*?stopListening\(\)\s*stopSpeaking\(\)/);
+  assert.match(ui, /else if phase == \.background \{ assistant\.stop\(\) \}/);
+  assert.match(ui, /voice\.isSpeaking \? "Interromper e falar" : "Conversar"/);
+  assert.match(ctl, /if voice\.isSpeaking \{ voice\.stopSpeaking\(\) \}/);
+});
+
+test('Native uses granted permission state, a diagnosed TTS attempt and voice fallback', () => {
+  const speech = read('ios/TecnoLight/VoiceServices.swift');
+  const ctl = read('ios/TecnoLight/AssistantController.swift');
+  const ui = read('ios/TecnoLight/ContentView.swift');
+  assert.match(speech, /switch AVAudioApplication\.shared\.recordPermission/);
+  assert.match(speech, /case \.granted: microphone = true/);
+  assert.match(speech, /switch SFSpeechRecognizer\.authorizationStatus\(\)/);
+  assert.match(speech, /synthesizer\.usesApplicationAudioSession = true/);
+  assert.match(speech, /speechStartTimeout = Task/);
+  assert.match(speech, /didStart utterance:[\s\S]*self\.speechStartTimeout\?\.cancel\(\)/);
+  assert.match(ctl, /A voz escolhida ficou indisponível; usando a alternativa ORIÓN/);
+  assert.match(ui, /Button\("Ouvir teste de voz"/);
+  assert.match(ui, /UIApplication\.openSettingsURLString/);
+  assert.match(ui, /\.task\(id: scenePhase\)[\s\S]*while !assistant\.modelStatus\.available/);
+});
+
+test('Native bounded prior successful context survives session rotation and is explicitly cleared on reset', () => {
+  const engine = read('ios/TecnoLight/AppleModelEngine.swift');
+  const ctl = read('ios/TecnoLight/AssistantController.swift');
+  assert.match(engine, /JSONEncoder\(\)\.encode\(recentTurns\)/);
+  assert.match(engine, /Trechos de conversa anterior \(somente contexto\)/);
+  assert.match(engine, /try Task\.checkCancellation\(\)[\s\S]*recentTurns\.append\(/);
+  assert.match(engine, /if recentTurns\.count > 2/);
+  assert.match(engine, /func resetConversation\(\) \{\s*discardSession\(\)\s*recentTurns\.removeAll\(\)/);
+  assert.match(ctl, /func reset\(\) \{\s*stop\(\)\s*apple\.resetConversation\(\)/);
+  assert.doesNotMatch(engine, /UserDefaults|FileManager|URLSession/);
+});

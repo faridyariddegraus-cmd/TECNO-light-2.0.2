@@ -12,7 +12,7 @@ const withTimeout=(promise,ms,message)=>new Promise((resolve,reject)=>{
  Promise.resolve(promise).then(v=>{clearTimeout(timer);resolve(v)},e=>{clearTimeout(timer);reject(e)});
 });
 function workerLibrary(env){
- const worker=new env.Worker(new URL('./orion-worker.mjs?v=2.0.6',import.meta.url),{type:'module'});
+ const worker=new env.Worker(new URL('./orion-worker.mjs?v=2.0.7',import.meta.url),{type:'module'});
  const pending=new Map();let next=0,closed=false;
  const dispose=(message='Worker de voz encerrado.')=>{
   if(closed)return;closed=true;worker.terminate();

@@ -12,7 +12,7 @@ struct ContentView: View {
     @State private var animate = false
 
     private var operationActive: Bool {
-        assistant.isProcessing || voice.isListening || voice.isSpeaking || voice.isStarting
+        assistant.isProcessing || assistant.automaticListening || voice.isListening || voice.isSpeaking || voice.isStarting
     }
 
     var body: some View {
@@ -27,11 +27,14 @@ struct ContentView: View {
                         .accessibilityLabel("Estado: " + assistant.status)
 
                     HStack {
-                        Button("Conversar", systemImage: "mic.fill") {
+                        Button(voice.isSpeaking ? "Interromper e falar" : "Conversar", systemImage: "mic.fill") {
                             Task { await assistant.startListening(transcriptionOnly: false, continuous: true) }
                         }
                         .buttonStyle(.borderedProminent)
-                        .disabled(operationActive || !assistant.modelStatus.available)
+                        // A speaking response is interruptible with this button.
+                        // Refresh availability on tap rather than trapping the
+                        // user behind a disabled button when the model is loading.
+                        .disabled(assistant.isProcessing || voice.isStarting || voice.isListening)
                         Button("Parar", systemImage: "stop.fill") { assistant.stop() }
                             .buttonStyle(.bordered)
                             .disabled(!operationActive)
@@ -42,11 +45,24 @@ struct ContentView: View {
                         }
                         .disabled(operationActive)
                         Button("Concluir fala") { voice.finishTurn() }
-                            .disabled(!voice.isListening)
+                            .disabled(!voice.isListening || voice.isFinalizing)
                     }
                     .buttonStyle(.bordered)
-                    Text("Transcrever e testar a voz independem da IA. Conversar reabre a escuta após a resposta falada.")
+                    Text("Conversar reabre a escuta após cada resposta. Parar encerra a conversa; tocar em Interromper e falar corta a voz.")
                         .font(.caption).foregroundStyle(.secondary)
+                    if voice.permissionNeedsSettings {
+                        Button("Abrir Ajustes do TECNO", systemImage: "gearshape") {
+                            guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+                            UIApplication.shared.open(url)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    if !assistant.voiceNotice.isEmpty {
+                        Text(assistant.voiceNotice).font(.caption).foregroundStyle(.orange)
+                    }
+                    Button("Ouvir teste de voz", systemImage: "speaker.wave.2") { assistant.previewVoice() }
+                        .buttonStyle(.bordered)
+                        .disabled(operationActive)
 
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Mensagem").font(.headline)
@@ -132,7 +148,7 @@ struct ContentView: View {
                             Text(voice.orionDescription).font(.caption).foregroundStyle(.secondary)
                             Button("Ouvir amostra") { assistant.previewVoice() }
                                 .disabled(operationActive)
-                            Button("Atualizar vozes") { voice.refreshVoices() }
+                            Button("Atualizar vozes") { assistant.refreshVoiceSelection() }
                                 .disabled(operationActive)
                             Text("Vozes em português detectadas: \(voice.availableVoices.count)")
                             Text("Reconhecimento local: \(voice.localRecognitionAvailable ? "detectado" : "indisponível ou não confirmado")")
@@ -166,6 +182,17 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { assistant.prepareOnOpen() }
             else if phase == .background { assistant.stop() }
+        }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            // Apple Intelligence may still be downloading on launch.
+            // Recheck while active only; do not generate or open the mic.
+            while !assistant.modelStatus.available && !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(4)) }
+                catch { break }
+                guard !Task.isCancelled, scenePhase == .active else { break }
+                if !operationActive { assistant.prepareOnOpen() }
+            }
         }
     }
 

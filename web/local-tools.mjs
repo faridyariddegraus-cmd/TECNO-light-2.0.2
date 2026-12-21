@@ -10,7 +10,8 @@ const HELP = [
   '/nota texto — criar uma nota no projeto ativo',
   '/projeto nome — criar e ativar um projeto',
   '/estado — informar projeto e modo de memória',
-  '/ajuda — consultar os comandos'
+  '/ajuda — consultar os comandos',
+  'Você também pode dizer: que horas são, anote comprar material, crie projeto Estudos, ative projeto Estudos.'
 ].join('\n');
 
 function formatDate(now, kind, timeZone) {
@@ -36,15 +37,36 @@ function noteList(memory) {
     (notes.length>tail.length?'\nMostrando as cinco últimas. Abra Memória para consultar todas.':'')+
     (tail.some(n=>n.text.length>200)?'\nTextos longos resumidos por recorte. Veja o conteúdo completo em Memória.':'');
 }
+// Exact, explicitly requested, reversible local operations only.
+export function localCommand(input) {
+ if(typeof input!=='string'||!input.trim())return null;
+ const raw=input.trim(),cmd=normalized(raw);
+ const slash=raw.match(/^\/(nota|projeto)(?:\s+([\s\S]+))?$/i);
+ if(slash)return {action:slash[1].toLowerCase(),content:(slash[2]||'').trim()};
+ const voice=raw.match(/^(?:tecno[, ]+)?(anote|crie (?:um )?projeto|ative (?:o )?projeto|selecione (?:o )?projeto)(?:\s+|:\s*)([\s\S]+)$/i);
+ if(voice){
+  const action=/^anote/i.test(voice[1])?'nota':/^crie/i.test(voice[1])?'projeto':'select';
+  const content=voice[2].trim().replace(action==='nota'?/$^/:/[.!?]+$/,'');
+  return {action,content};
+ }
+ const readOnly=['/ajuda','ajuda','comandos','o que voce pode fazer','/hora','hora','horario','que horas sao','qual a hora','que hora e','/data','data','hoje','que dia e hoje','qual e a data','qual a data','/projetos','projetos','listar projetos','meus projetos','/notas','notas','listar notas','minhas notas','/estado','estado','status'];
+ return readOnly.includes(cmd)?{action:'read',content:cmd}:null;
+}
+
 export function localReply(input,memory,{now=()=>new Date(),timeZone}={}) {
   if(typeof input!=='string'||!input.trim())return HELP;
   const raw=input.trim();
   const cmd=normalized(raw);
-  // State mutations are deliberately limited to explicit slash commands.
-  const mutation=raw.match(/^\/(nota|projeto)(?:\s+([\s\S]+))?$/i);
-  if(mutation){
-    const action=mutation[1].toLowerCase();
-    const content=(mutation[2]||'').trim();
+  // State mutations are deliberately limited to explicit commands, including spoken form.
+  const mutation=localCommand(raw);
+  if(mutation&&mutation.action!=='read'){
+    const {action,content}=mutation;
+    if(action==='select'){
+      const project=memory.state.projects.find(p=>normalized(p.name)===normalized(content));
+      if(!project)return 'Projeto não encontrado. Diga listar projetos.';
+      memory.selectProject(project.id);
+      return 'Projeto '+memory.currentProject.name+' ativado.';
+    }
     if(!content)return action==='nota'?'Informe a nota: /nota texto':'Informe o nome: /projeto nome';
     if(action==='nota'&&content.length>600)return 'A nota deve ter até 600 caracteres. Divida o texto em partes.';
     if(action==='projeto'&&content.length>60)return 'O nome do projeto deve ter até 60 caracteres.';

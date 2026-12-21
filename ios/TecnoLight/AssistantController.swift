@@ -16,6 +16,7 @@ final class AssistantController: ObservableObject {
     @Published private(set) var modelTestPassed = false
     @Published private(set) var lastUserText = ""
     @Published private(set) var isProcessing = false
+    @Published private(set) var voiceNotice = ""
     @Published private(set) var automaticListening = false
     @Published var speakAnswers = true
 
@@ -36,12 +37,26 @@ final class AssistantController: ObservableObject {
                 self.submit(text, continueConversation: self.automaticListening)
             }
         }
+        voice.onFinalizing = { [weak self] in self?.status = "Concluindo sua fala" }
+        voice.onSpeechStarted = { [weak self] in self?.status = "Falando" }
         voice.onSpeechFinished = { [weak self] in
             guard let self else { return }
             self.status = "Fala concluída"
             if self.automaticListening {
-                Task { await self.startListening(transcriptionOnly: false, continuous: true) }
+                let expected = self.turnID
+                Task { [weak self] in
+                    // Stop/background/another turn may happen before this task
+                    // is scheduled. Never reactivate a mic from a stale callback.
+                    guard let self, self.turnID == expected, self.automaticListening,
+                          !self.isProcessing, !self.voice.isSpeaking else { return }
+                    await self.startListening(transcriptionOnly: false, continuous: true)
+                }
             }
+        }
+        voice.onInterruption = { [weak self] message in
+            guard let self else { return }
+            self.stop()
+            self.status = message
         }
         voice.onFailure = { [weak self] message in
             self?.automaticListening = false
@@ -53,7 +68,7 @@ final class AssistantController: ObservableObject {
     func refreshAvailability() {
         modelStatus = apple.availability()
         if !modelStatus.available { modelTestPassed = false }
-        voice.refreshVoices()
+        refreshVoiceSelection()
         if !isProcessing && !voice.isListening && !voice.isSpeaking && !voice.isStarting {
             status = modelStatus.available ? "Modelo local detectado" : "Motor local indisponível"
         }
@@ -73,8 +88,19 @@ final class AssistantController: ObservableObject {
         status = "Perfil \(profile.rawValue) ativo; contexto anterior reiniciado"
     }
 
+    func refreshVoiceSelection() {
+        voice.refreshVoices()
+        if !selectedVoice.isEmpty && !voice.availableVoices.contains(where: { $0.identifier == selectedVoice }) {
+            selectedVoice = ""
+            UserDefaults.standard.set("", forKey: "tecno.voice")
+            voiceNotice = "A voz escolhida ficou indisponível; usando a alternativa ORIÓN do sistema."
+        }
+    }
+
     func setVoice(_ identifier: String) {
+        guard identifier.isEmpty || voice.availableVoices.contains(where: { $0.identifier == identifier }) else { return }
         selectedVoice = identifier
+        voiceNotice = ""
         UserDefaults.standard.set(identifier, forKey: "tecno.voice")
     }
 
@@ -84,14 +110,17 @@ final class AssistantController: ObservableObject {
     }
 
     func startListening(transcriptionOnly: Bool, continuous: Bool = false) async {
-        guard !isProcessing, !voice.isListening, !voice.isStarting else { return }
+        // Explicit tap may interrupt synthesized speech; no simultaneous
+        // microphone pickup, so the assistant cannot transcribe itself.
+        guard generation == nil, !isProcessing, !voice.isListening, !voice.isStarting else { return }
+        if voice.isSpeaking { voice.stopSpeaking() }
         transcriptOnly = transcriptionOnly
         automaticListening = continuous && !transcriptionOnly && speakAnswers
         if !transcriptionOnly {
             refreshAvailability()
             guard modelStatus.available else {
                 automaticListening = false
-                status = "Motor local indisponível; use Transcrever para testar a voz."
+                status = modelStatus.message
                 return
             }
         }
@@ -112,7 +141,8 @@ final class AssistantController: ObservableObject {
         guard !isProcessing else { return }
         automaticListening = false
         turnID += 1
-        status = "Testando voz do sistema"
+        refreshVoiceSelection()
+        status = "Preparando teste de voz"
         _ = voice.speak(text, voiceIdentifier: selectedVoice.isEmpty ? nil : selectedVoice, rate: voiceRate)
     }
 
@@ -159,7 +189,7 @@ final class AssistantController: ObservableObject {
                 self.isProcessing = false
                 self.generation = nil
                 if currentTurn != self.turnID {
-                    self.apple.resetConversation()
+                    self.apple.discardSession()
                     self.status = "Interrompido"
                 }
             }
@@ -172,7 +202,8 @@ final class AssistantController: ObservableObject {
                     self.apple.resetConversation()
                     self.status = "Autoteste local gerou uma resposta real"
                 } else if self.speakAnswers {
-                    self.status = "Falando"
+                    self.refreshVoiceSelection()
+                    self.status = "Preparando voz"
                     if !self.voice.speak(answer, voiceIdentifier: self.selectedVoice.isEmpty ? nil : self.selectedVoice, rate: self.voiceRate) {
                         self.automaticListening = false
                         self.status = self.voice.errorMessage ?? "Resposta em texto; voz indisponível"
@@ -200,7 +231,7 @@ final class AssistantController: ObservableObject {
 
     func reset() {
         stop()
-        if generation == nil { apple.resetConversation() }
+        apple.resetConversation()
         response = ""
         lastUserText = ""
         voice.clearTranscript()

@@ -15,7 +15,7 @@ test('iOS priorities: real Shortcut URL handoff, explicit clipboard import, canc
  const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]);
  assert.equal(ids.length,new Set(ids).size);
  const elements=new Map(ids.map(id=>[id,new Element(id)])), get=id=>elements.get(id);
- const storage=new Map();let clipboardReads=0, setupCopied='';
+ const storage=new Map([['tecno.203.mode','apple']]);let clipboardReads=0, setupCopied='';
  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{userAgent:'iPhone',clipboard:{async writeText(value){setupCopied=value},async readText(){clipboardReads++;return 'Resposta importada de teste';}}}});
  globalThis.window=globalThis;globalThis.document={getElementById:get,createElement:()=>new Element()};
  globalThis.Option=class {constructor(label,value){this.label=label;this.value=value}};
@@ -54,7 +54,7 @@ test('iOS priorities: real Shortcut URL handoff, explicit clipboard import, canc
  assert.match(get('appleStatus').textContent,/não verifica/);
  assert.equal(get('project').disabled,false);
  assert.equal(get('appleImport').disabled,true);
- assert.deepEqual([...storage.values()],['yes'],'Only setup confirmation is stored; private prompt/answer stayed in memory');
+ assert.deepEqual([...storage.values()],['apple','yes'],'Only setup confirmation is stored; private prompt/answer stayed in memory');
  get('transcript').value='Cancelar esta solicitação';
  get('send').onclick();get('appleCancel').onclick();
  assert.equal(get('appleImport').disabled,true);assert.equal(get('appleReturn').value,'');

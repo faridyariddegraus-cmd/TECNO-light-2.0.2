@@ -1,30 +1,44 @@
-/* TECNO LIGHT 2.0.6: offline cache for the public UI only.
+/* TECNO LIGHT 2.0.7: offline cache for the public UI only.
  * No model weights, downloads, private data, speech, or external resources.
  * Bump SHELL_VERSION any time the list or contents of shell assets changes.
  */
 const SCOPE = new URL(self.registration.scope);
-const SHELL_VERSION = '2026-12-21-orion-4';
+const SHELL_VERSION = '2026-12-21-voice-direct-5';
 const CACHE_PREFIX = 'tecno-light-202-shell:' + SCOPE.href + ':';
 const CACHE_NAME = CACHE_PREFIX + SHELL_VERSION;
 const INDEX = new URL('index.html', SCOPE).href;
+const RELEASE_INDEX = new URL('index.html?v=2.0.7', SCOPE).href;
 const STATIC_ASSETS = [
   'index.html',
+  'index.html?v=2.0.7',
   'style.css',
   'main.js',
-  'main.js?v=2.0.6',
+  'main.js?v=2.0.7',
   'engine.mjs',
+  'hybrid-engine.mjs',
+  'hybrid-engine.mjs?v=2.0.7',
+  'cpu-engine.mjs',
+  'cpu-engine.mjs?v=2.0.7',
+  'cpu-catalog.mjs',
+  'cpu-catalog.mjs?v=2.0.7',
+  'cpu-worker.mjs',
+  'cpu-worker.mjs?v=2.0.7',
   'model-worker.mjs',
   'voice.mjs',
+  'voice.mjs?v=2.0.7',
   'orion.mjs',
-  'orion.mjs?v=2.0.6',
+  'orion.mjs?v=2.0.7',
   'orion-worker.mjs',
-  'orion-worker.mjs?v=2.0.6',
+  'orion-worker.mjs?v=2.0.7',
   'memory.mjs',
+  'memory.mjs?v=2.0.7',
   'vault.mjs',
   'turn.mjs',
+  'turn.mjs?v=2.0.7',
   'apple-shortcut.mjs',
-  'apple-shortcut.mjs?v=2.0.6',
+  'apple-shortcut.mjs?v=2.0.7',
   'local-tools.mjs',
+  'local-tools.mjs?v=2.0.7',
   'pwa.mjs',
   'manifest.webmanifest',
   'icon.svg',
@@ -74,8 +88,8 @@ self.addEventListener('fetch', event => {
   if (url.origin !== SCOPE.origin) return;
   let target;
   if (request.mode === 'navigate') {
-    if (url.href !== SCOPE.href && url.href !== INDEX) return;
-    target = INDEX;
+    if (url.href !== SCOPE.href && url.href !== INDEX && url.href !== RELEASE_INDEX) return;
+    target = url.href === RELEASE_INDEX ? RELEASE_INDEX : INDEX;
   } else {
     if (!ASSET_SET.has(url.href)) return;
     target = url.href;

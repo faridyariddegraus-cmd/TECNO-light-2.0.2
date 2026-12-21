@@ -7,7 +7,7 @@
   <meta name="description" content="TECNO LIGHT — assistente pessoal com inteligência no dispositivo.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>TECNO LIGHT 2.0.6</title>
+  <title>TECNO LIGHT 2.0.7</title>
   <link rel="stylesheet" href="./style.css">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icon-192.png">
@@ -18,7 +18,7 @@
     <header class="topbar">
       <div class="identity">
         <span class="wordmark">TECNO<span class="light"> LIGHT</span></span>
-        <span class="version">2.0.6</span>
+        <span class="version">2.0.7</span>
       </div>
       <a class="settings-link" href="#settings" aria-label="Ir para configurações">
         <span aria-hidden="true">⚙</span> <span>Configurações</span>
@@ -44,13 +44,15 @@
         </button>
         <button class="talk-button" id="listen" type="button" disabled>
           <span class="mic" aria-hidden="true"></span>
-          <span>Conversar</span>
+          <span id="listenLabel">Conversar</span>
         </button>
         <button class="quiet-button" id="finish" type="button" disabled>
           <span class="check-symbol" aria-hidden="true">✓</span>
           Concluir fala
         </button>
       </div>
+      <button class="secondary-button" id="voiceCheck" type="button" disabled>Testar escuta e voz</button>
+      <p class="hint voice-hint" id="quickStatus" role="status">O TECNO prepara a conversa na própria tela. Primeiro uso: autorize os recursos necessários.</p>
       <p class="hint voice-hint" id="voiceStatus" role="status">A voz e o modelo são preparados separadamente. Você também pode digitar.</p>
     </section>
 
@@ -111,7 +113,7 @@
       </section>
     </section>
 
-    <details class="panel" id="settings" open>
+    <details class="panel" id="settings">
       <summary>Inteligência e voz<span class="summary-detail">Preparação do assistente</span></summary>
       <div class="panel-content">
         <label class="field-label" for="engineMode">Modo de inteligência</label>
@@ -141,7 +143,7 @@
         <label class="field-label rate-label" for="rate">Velocidade <output id="rateLabel" for="rate">1.0</output></label>
         <input type="range" id="rate" min=".7" max="1.3" step=".1" value="1" disabled>
         <button class="secondary-button wide" id="preview" type="button" disabled>Ouvir amostra de voz</button>
-        <label class="check-option"><input type="checkbox" id="allowNetwork" disabled> <span>Autorizar serviços de voz do navegador que possam usar internet. Desmarcado: somente recursos locais verificados.</span></label>
+        <label class="check-option"><input type="checkbox" id="allowNetwork" disabled> <span>Usar reconhecimento e síntese do navegador que possam enviar áudio ou texto ao serviço do sistema. Escolha salva neste dispositivo e revogável. Desmarcado: somente recursos locais verificados.</span></label>
       </div>
     </details>
 
@@ -210,6 +212,6 @@
     <footer>TECNO LIGHT · Desenvolvimento experimental</footer>
   </main>
   <noscript><div class="noscript-notice" role="alert">O TECNO precisa de JavaScript para executar os recursos locais. As ações permanecem desativadas neste navegador.</div></noscript>
-  <script type="module" src="./main.js?v=2.0.6"></script>
+  <script type="module" src="./main.js?v=2.0.7"></script>
 </body>
 </html>

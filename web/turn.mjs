@@ -12,7 +12,7 @@ export class TurnController {
     if(generating)try { this.engine.stop(); } catch {}
     this.onStatus('idle','Interrompido');
   }
-  async run({text,continuous=false,transcribeOnly=false}={}) {
+  async run({text,continuous=false,transcribeOnly=false,voiceTest=false}={}) {
     if(this.active) return false;
     const token=++this.epoch;
     this.active=true;
@@ -28,13 +28,26 @@ export class TurnController {
         input=String(input??'').trim();
         if(!input){this.onStatus('idle','Nenhuma fala detectada');return false}
         this.onTranscript(input);
+        if(continuous&&!voiceTest&&!transcribeOnly&&/^(?:tecno[ ,]+)?(?:pare|parar|encerre a conversa|encerrar conversa)[.!?]*$/i.test(input)){
+          this.onStatus('idle','Conversa encerrada por comando de voz.');
+          return true;
+        }
         if(transcribeOnly){this.onStatus('idle','Transcrição pronta. Toque em Enviar para usar o motor Apple.');return true}
-        if(!this.engine.ready){this.onStatus('idle','Transcrição pronta. Autorize e inicialize um modelo para responder.');return false}
+        if(voiceTest){
+          const answer='Teste de voz: ouvi você dizer '+input+'.';
+          this.onReply(answer);
+          this.onStatus('speaking','Reproduzindo o que foi reconhecido');
+          await this.voice.speak(answer,this.options());
+          if(!current())return false;
+          this.onStatus('idle','Teste de escuta e síntese concluído. Confirme se ouviu a resposta.');
+          return true;
+        }
+        if(!(this.engine.readyFor?.(input)??this.engine.ready)){this.onStatus('idle','Transcrição pronta. Prepare um modelo de IA para conversar.');return false}
         this.onStatus('thinking','Processando');
         const messages=this.makeMessages(input);
         this.generating=true;
         let answer;
-        try { answer=await this.engine.generate(messages); }
+        try { answer=await this.engine.generate(messages,{input}); }
         finally { if(current())this.generating=false; }
         if(!current())return false;
         if(typeof answer!=='string'||!answer.trim())throw Error('O modelo não retornou texto.');

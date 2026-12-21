@@ -136,3 +136,6 @@ footer { padding:10px 0; font-size:.74rem; color:#91adb9; text-align:center; }
 @keyframes orbit { to { transform:rotate(372deg); } }
 @media(max-width:360px) { .app { padding-inline:12px; } .summary-detail { display:none; } .orb-scene { width:215px; } .composer { flex-direction:column; } .settings-link span:last-child { font-size:.72rem; } }
 @media(prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } .orb,.orbit { animation:none!important; } button { transition:none; } }
+
+#voiceCheck { margin: 10px auto 0; padding: 8px 14px; min-height: 44px; font-size: .86rem; }
+#quickStatus { margin: 9px auto 3px; }

@@ -1,10 +1,10 @@
-import {ModelEngine} from './engine.mjs';
-import {Voice} from './voice.mjs';
-import {OrionVoice,ORION_URI} from './orion.mjs?v=2.0.6';
-import {Memory, AGENTS, buildMessages} from './memory.mjs';
-import {TurnController} from './turn.mjs';
-import {AppleShortcutBridge,isIOS,SHORTCUT_CREATE_URL,SHORTCUT_SETUP_PROMPT} from './apple-shortcut.mjs?v=2.0.6';
-import {localReply} from './local-tools.mjs';
+import {HybridEngine as ModelEngine} from './hybrid-engine.mjs?v=2.0.7';
+import {Voice} from './voice.mjs?v=2.0.7';
+import {OrionVoice,ORION_URI} from './orion.mjs?v=2.0.7';
+import {Memory, AGENTS, buildMessages} from './memory.mjs?v=2.0.7';
+import {TurnController} from './turn.mjs?v=2.0.7';
+import {AppleShortcutBridge,isIOS,SHORTCUT_CREATE_URL,SHORTCUT_SETUP_PROMPT} from './apple-shortcut.mjs?v=2.0.7';
+import {localReply,localCommand} from './local-tools.mjs?v=2.0.7';
 import {registerPWA} from './pwa.mjs';
 
 const $=id=>document.getElementById(id);
@@ -18,45 +18,61 @@ function showError(e){status('error',String(e?.message||e));updateButtons()}
 const ios=isIOS();
 let shortcutConfirmed=get('appleSetupConfirmed')==='yes';
 const memory=new Memory(), apple=new AppleShortcutBridge();
-let mode='web', models=[], changing=false, memoryBusy=false, turn, pendingTimer, packageBusy=false;
+let mode='web', models=[], changing=false, memoryBusy=false, turn, pendingTimer, packageBusy=false, voicePreparing=false;
 const voice=new Voice({onStatus:()=>queueMicrotask(updateButtons)});
 const orion=new OrionVoice({onStatus:message=>{set('orionStatus',message);queueMicrotask(updateButtons)}});
 const audio={
  get listening(){return voice.listening},
  get speaking(){return voice.speaking||orion.speaking},
  listen:o=>voice.listen(o),
- speak:(text,o)=>o.voiceURI===ORION_URI?orion.speak(text):voice.speak(text,o),
+ speak:async(text,o)=>{
+  if(o.voiceURI!==ORION_URI)return voice.speak(text,o);
+  try{return await orion.speak(text)}
+  catch(e){
+   if(e.name==='AbortError')throw e;
+   const fallback={...o,voiceURI:''};
+   if(!voice.canSpeak(fallback))throw e;
+   set('orionStatus','ORIÓN neural falhou; tentando a voz do sistema autorizada. '+e.message);
+   return voice.speak(text,fallback);
+  }
+ },
  stop:()=>{voice.stop();orion.stop()}
 };
 const engine=new ModelEngine({
  onStatus:(state,detail)=>{
   set('engineInfo',typeof detail==='string'?detail:state);
-  if(mode==='web'&&!turn?.active)status(state,typeof detail==='string'?detail:state);
+  if(mode==='web'&&!turn?.active&&!voicePreparing)status(state,typeof detail==='string'?detail:state);
   updateButtons();
  },
  onProgress:p=>set('progress',p.text||((p.progress==null?'Aguardando…':Math.round(p.progress*100)+'%')))
 });
 const activeEngine={
  get ready(){return mode==='local'||(mode==='web'&&engine.ready)},
- async generate(messages){return mode==='local'?localReply(messages.at(-1).content,memory):engine.generate(messages)},
+ readyFor(input){return !!localCommand(input)||this.ready},
+ async generate(messages,{input}={}){const raw=input??messages.at(-1).content;return mode==='local'||localCommand(raw)?localReply(raw,memory):engine.generate(messages)},
  stop(){if(mode==='web')engine.stop()}
 };
 function options(){return {allowNetwork:!!$('allowNetwork').checked,voiceURI:$('voice').value,rate:Number($('rate').value)}}
-function blocked(){return !!turn?.active||memoryBusy||!!apple.pending||orion.busy||orion.speaking}
+function blocked(){return !!turn?.active||memoryBusy||!!apple.pending||orion.busy||orion.speaking||voicePreparing}
 function updateButtons(){
- const pending=!!apple.pending, active=!!turn?.active, locked=active||memoryBusy||pending||orion.busy||orion.speaking;
+ const pending=!!apple.pending, active=!!turn?.active, locked=active||memoryBusy||pending||orion.busy||orion.speaking||voicePreparing;
  const loading=changing||['loading','probing','stopping'].includes(engine.state);
  const audioBusy=audio.speaking||audio.listening||orion.busy, d=voice.diagnostics();
  const hasSynthesis=d.synthesis||orion.ready;
- const canListen=d.recognition&&(d.localRecognition||$('allowNetwork').checked);
+ const canListen=voice.canListen(options());
+ const canInterrupt=active&&voice.speaking&&!voicePreparing&&!orion.speaking;
  enable('engineMode',!locked&&!loading&&!audioBusy);
  enable('load',mode==='web'&&!locked&&!loading&&models.length>0&&!engine.ready);
  enable('engine',mode==='web'&&!locked&&!loading&&!engine.ready&&models.length>0);
  enable('modelCancel',mode==='web'&&!active&&(loading||engine.ready));
  enable('autoload',mode==='web'&&!loading);
  enable('send',!locked&&!orion.busy&&!orion.speaking&&(mode!=='web'||!loading)&&(mode!=='apple'||shortcutConfirmed));
- enable('listen',!locked&&!orion.busy&&!orion.speaking&&canListen);
- enable('stop',active||audio.speaking||audio.listening||pending);
+ const needsModel=mode==='apple'||(mode==='web'&&!engine.ready);
+ set('listenLabel',canInterrupt?'Interromper e falar':needsModel?'Preparar IA':'Conversar');
+ enable('listen',canInterrupt||(!locked&&!audioBusy&&!loading&&(needsModel||d.recognition)));
+ enable('voiceCheck',!locked&&!audioBusy&&d.recognition&&engine.state!=='loading');
+ if(!active&&!voicePreparing)set('quickStatus',needsModel?(mode==='apple'?'Atalhos fica como alternativa manual. Prepare a IA local direta neste aparelho.':'Prepare o modelo uma vez; depois converse sem sair do TECNO.'):'Toque em Conversar uma vez. O TECNO processa, fala e tenta voltar à escuta automaticamente.');
+ enable('stop',active||audio.speaking||audio.listening||pending||voicePreparing);
  enable('finish',active&&voice.listening);
  enable('preview',!locked&&!audioBusy&&hasSynthesis);
  enable('speechTest',!locked&&!audioBusy&&hasSynthesis);
@@ -148,15 +164,66 @@ $('applePaste').onclick=async()=>{
 };
 $('appleImport').onclick=importApple;
 $('appleCancel').onclick=()=>clearPending();
-$('listen').onclick=()=>run(mode==='apple'?{transcribeOnly:true}:{continuous:true});
+let voiceIntent=0;
+function authorizeVoiceNetwork(){
+ if($('allowNetwork').checked)return true;
+ if(!confirm('Permitir os serviços de escuta e voz do navegador quando os recursos locais não estiverem disponíveis? O sistema pode enviar áudio e texto pela internet. A escolha será lembrada neste aparelho e pode ser desativada em Inteligência e voz. Não ativa uma API externa de IA generativa.'))return false;
+ $('allowNetwork').checked=true;put('voiceNetworkApproved','yes');renderVoices();return true;
+}
+function voicePermission(){
+ const current=options(),fallback={...current,voiceURI:''};
+ const canTalk=current.voiceURI===ORION_URI&&orion.ready||voice.canSpeak(current);
+ if(voice.canListen(current)&&canTalk)return true;
+ if(current.allowNetwork)return false;
+ if(!voice.diagnostics().recognition)return false;
+ // A separate, explicit consent, never a silent switch or a generative AI API.
+ if(!authorizeVoiceNetwork())return false;
+ return voice.canListen(options())&&($('voice').value===ORION_URI&&orion.ready||voice.canSpeak(options())||voice.canSpeak({...fallback,allowNetwork:true}));
+}
+async function beginConversation(test=false){
+ if(blocked()||audio.speaking||audio.listening)return;
+ if(!voicePermission()){
+  $('settings').open=true;status('error','Voz indisponível com as permissões atuais. Autorize o serviço de voz do navegador ou use uma voz local disponível.');return;
+ }
+ const token=++voiceIntent;
+ try{
+  if($('voice').value===ORION_URI){await orion.unlock()}
+  else if(!voice.isPrimed(options())){
+   voicePreparing=true;status('speaking','Preparando a voz — aguarde o aviso sonoro.');updateButtons();
+   await voice.prime(options());voicePreparing=false;
+  }
+  if(token!==voiceIntent)return;
+  updateButtons();
+  return run(test?{voiceTest:true}:{continuous:true});
+ }catch(e){
+  if(token===voiceIntent&&e.name!=='AbortError'){showError(e);set('voiceStatus','Não foi possível iniciar a voz: '+e.message+'. Teste uma voz disponível ou toque novamente.')}
+ }finally{if(token===voiceIntent){voicePreparing=false;updateButtons()}}
+}
+async function quickStart(){
+ if(turn.active&&voice.speaking&&!voicePreparing&&!orion.speaking){turn.stop();return beginConversation(false)}
+ if(blocked()||changing)return;
+ if(mode==='apple'){
+  if(!confirm('Usar o motor local do próprio TECNO, sem abrir Atalhos? A primeira configuração pode exigir download.'))return;
+  await changeMode('web');return;
+ }
+ if(mode==='web'&&!engine.ready){
+  if(!models.length){await probe();if(!models.length){$('settings').open=true;return}}
+  await load(false);
+  return;
+ }
+ return beginConversation(false);
+}
+$('listen').onclick=quickStart;
+$('voiceCheck').onclick=()=>beginConversation(true);
 $('send').onclick=()=>mode==='apple'?startApple($('transcript').value):run({text:$('transcript').value});
 $('finish').onclick=()=>voice.finishListening();
-$('stop').onclick=()=>{if(apple.pending)clearPending();else turn.stop();updateButtons()};
+$('stop').onclick=()=>{voiceIntent++;voicePreparing=false;if(apple.pending)clearPending();else turn.stop();updateButtons()};
 function pauseVoiceOnBackground(){
+ voiceIntent++;voicePreparing=false;
  // Do not cancel a pending Shortcuts round-trip when the browser is backgrounded.
  if(turn.active||audio.speaking||audio.listening){turn.stop();updateButtons()}
 }
-document.addEventListener?.('visibilitychange',()=>{if(document.hidden)pauseVoiceOnBackground();else{updateButtons();renderVoices()}});
+document.addEventListener?.('visibilitychange',()=>{if(document.hidden){pauseVoiceOnBackground()}else{updateButtons();renderVoices()}});
 window.addEventListener?.('pagehide',pauseVoiceOnBackground);
 
 function renderVoices(){
@@ -167,13 +234,13 @@ function renderVoices(){
  if(orion.ready)$('voice').add(new Option('ORIÓN · Piper Faber (experimental)',ORION_URI));
  if(voices.some(v=>v.voiceURI===selected)||(orion.ready&&selected===ORION_URI))$('voice').value=selected;
  const d=voice.diagnostics();
- set('voiceStatus',(!d.recognition?'Reconhecimento indisponível. Digite sua mensagem.':!d.localRecognition&&!$('allowNetwork').checked?'Transcrição local não confirmada. Digite ou autorize voz pela internet.':'Reconhecimento detectado; idioma e permissão precisam de teste.')+' · Vozes locais pt: '+d.localVoices.length);
+ set('voiceStatus',(!d.recognition?'Reconhecimento indisponível. Digite sua mensagem.':!d.localRecognition&&!$('allowNetwork').checked?'A escuta poderá precisar da autorização do serviço de voz do aparelho.':'Reconhecimento detectado; o teste confirma escuta e fala.')+' · Vozes locais pt: '+d.localVoices.length);
  set('audioInfo','Síntese: '+(d.synthesis?'detectada':'indisponível')+' · Reconhecimento local: '+(d.localRecognition?'API detectada, idioma não confirmado':'não confirmado')+' · Pacote de idioma: '+(voice.canInstallLocalRecognition()?'instalação oferecida':'não suportado'));
  updateButtons();
 }
 voice.onVoicesChanged(renderVoices);
-$('allowNetwork').checked=false;
-$('allowNetwork').onchange=()=>{if(!$('allowNetwork').checked&&(turn.active||voice.speaking||voice.listening))turn.stop();renderVoices();if($('allowNetwork').checked)set('voiceStatus','Você autorizou serviços de voz do navegador que podem usar internet nesta sessão.')};
+$('allowNetwork').checked=get('voiceNetworkApproved')==='yes';
+$('allowNetwork').onchange=()=>{put('voiceNetworkApproved',$('allowNetwork').checked?'yes':'no');if(!$('allowNetwork').checked&&(turn.active||voice.speaking||voice.listening))turn.stop();renderVoices();if($('allowNetwork').checked)set('voiceStatus','Você autorizou serviços de voz do navegador que podem usar internet. Pode revogar a qualquer momento.')};
 $('voice').onchange=()=>{put('voice',$('voice').value);updateButtons()};
 $('rate').value=get('rate')||'1';
 set('rateLabel',$('rate').value);
@@ -181,7 +248,12 @@ $('rate').oninput=()=>{set('rateLabel',$('rate').value);put('rate',$('rate').val
 $('autoload').checked=get('autoload')!=='no';
 $('autoload').onchange=()=>put('autoload',$('autoload').checked?'yes':'no');
 async function preview(text){
- if(blocked()||voice.speaking||voice.listening)return;
+ if(blocked()||audio.speaking||audio.listening)return;
+ if($('voice').value!==ORION_URI&&!voice.canSpeak(options())){
+  if(!voice.diagnostics().synthesis||!authorizeVoiceNetwork()||!voice.canSpeak(options())){
+   set('audioResult','Falha de voz: nenhuma síntese autorizada disponível.');return;
+  }
+ }
  try{status('speaking','Reproduzindo voz');if($('voice').value===ORION_URI)orion.unlock();const p=audio.speak(text,options());updateButtons();await p;set('audioResult','Síntese concluída. Confirme se ouviu a voz.');status('idle','Teste de voz concluído; confirme se ouviu.')}
  catch(e){if(e.name!=='AbortError'){set('audioResult','Falha de voz: '+e.message);showError(e)}}
  finally{updateButtons()}
@@ -245,8 +317,8 @@ async function probe(){
  try{models=await engine.probe();$('engine').replaceChildren(...models.map(m=>new Option(m.label+(m.estimatedMB?' · ~'+m.estimatedMB+' MB VRAM':''),m.id)));
   if(!models.length){$('engine').replaceChildren(new Option('Nenhum modelo compatível',''));set('engineInfo','Nenhum modelo compatível confirmado.');return}
   const last=get('approvedModel');if(models.some(m=>m.id===last))$('engine').value=last;
-  set('engineInfo','Escolha um modelo. A estimativa indica memória de GPU, não tamanho de download. O primeiro download pode ser grande.');
- }catch(e){models=[];$('engine').replaceChildren(new Option('Nenhum modelo disponível',''));set('engineInfo',e.message);showError(e);set('progress','Sem GPU ou motor compatível? As Utilidades locais funcionam sem download.')}
+  set('engineInfo','CPU funciona sem WebGPU; a qualidade e velocidade variam. Para GPU, a estimativa é memória de vídeo. O primeiro download deve ser autorizado; prefira Wi-Fi.');
+ }catch(e){models=[];$('engine').replaceChildren(new Option('Nenhum modelo disponível',''));set('engineInfo',e.message);showError(e);set('progress','Nenhum modelo confirmado? O teste de voz e as utilidades locais funcionam sem modelo.')}
  finally{changing=false;updateButtons()}
 }
 async function load(auto=false){
@@ -254,7 +326,7 @@ async function load(auto=false){
  const id=$('engine').value;if(!models.some(m=>m.id===id))return;
  if(auto&&(get('approvedModel')!==id||get('autoload')!=='yes'))return;
  let allowDownload=false;
- if(!auto){if(!confirm('Autorizar download dos arquivos deste modelo? Pode consumir bastante armazenamento e dados. Use Wi-Fi.'))return;allowDownload=true;put('approvedModel',id);put('autoload',$('autoload').checked?'yes':'no')}
+ if(!auto){const m=models.find(m=>m.id===id);if(!confirm('Autorizar a instalação local de '+m.label+'? '+(m.downloadMB?'Pesos principais: aproximadamente '+m.downloadMB+' MB, além do runtime. ':'O download pode ser grande. ')+'Use Wi-Fi. O TECNO testa a geração antes de liberar a conversa.'))return;allowDownload=true;put('approvedModel',id);put('autoload',$('autoload').checked?'yes':'no')}
  changing=true;updateButtons();
  try{await engine.start(id,{allowDownload});status('idle','Modelo pronto: '+id);set('progress','Inicialização concluída.')}
  catch(e){set('progress',e.message);showError(e)}
@@ -266,7 +338,7 @@ $('modelCancel').onclick=async()=>{try{await engine.unload();status('idle','Mode
 $('refresh').onclick=()=>{if(mode==='web'&&!blocked())probe();renderVoices();diagnose()};
 function diagnose(){
  set('nativeStatus',ios?'iOS identificado. Atalhos podem usar o modelo local se configurados; a web não verifica sua disponibilidade.':'iOS não identificado nesta sessão.');
- set('nativeDetails','WebGPU: '+(navigator.gpu?'API detectada (compatibilidade não confirmada)':'indisponível')+' · Versão 2.0.6');
+ set('nativeDetails','WebGPU: '+(navigator.gpu?'API detectada (compatibilidade não confirmada)':'indisponível')+' · Versão 2.0.7');
 }
 $('nativeRefresh').onclick=diagnose;
 async function changeMode(next,{persist=true}={}){
@@ -276,7 +348,7 @@ async function changeMode(next,{persist=true}={}){
  mode=next;$('engineMode').value=mode;if(persist)put('mode',mode);
  hide('applePanel',mode!=='apple');hide('webPanel',mode!=='web');hide('localPanel',mode!=='local');
  set('send',mode==='apple'?'Enviar ao Atalhos':'Enviar');
- set('appleModeNotice',mode==='apple'?'O modo Apple web exige abrir Atalhos e retorno manual. Para permanecer no TECNO, escolha modelo no navegador, se compatível, ou utilidades locais.':mode==='local'?'Comandos locais determinísticos, sem modelo de IA ou download.':'Motor local no navegador, dependente de GPU e arquivos do modelo.');
+ set('appleModeNotice',mode==='apple'?'O modo Apple web exige abrir Atalhos e retorno manual. Para permanecer no TECNO, escolha modelo no navegador, se compatível, ou utilidades locais.':mode==='local'?'Comandos locais determinísticos, sem modelo de IA ou download.':'Motor local direto: modelos de CPU ou WebGPU, conforme disponibilidade e autorização.');
  status('idle',mode==='apple'?(shortcutConfirmed?'Atalho confirmado por você. Envie uma pergunta.':'Modo Apple: crie e confirme o atalho TECNO LIGHT.'):mode==='local'?'Utilidades locais prontas. Digite /ajuda.':'Verificando motor web.');
  renderMemory();updateButtons();
  if(mode==='web'){await probe();if(mode==='web'&&$('autoload').checked&&get('approvedModel')===$('engine').value)await load(true);}
@@ -284,9 +356,10 @@ async function changeMode(next,{persist=true}={}){
 $('engineMode').onchange=()=>changeMode($('engineMode').value);
 const appleOption=$('engineMode')?.querySelector?.('option[value="apple"]');if(appleOption)appleOption.disabled=!ios;
 renderVoices();renderMemory();diagnose();updateButtons();
+voice.localRecognitionAvailability().then(renderVoices).catch(()=>{});
 registerPWA({onStatus:m=>set('installInfo',m)}).catch(()=>{});
 const saved=get('mode');
-changeMode(['web','local'].includes(saved)||(saved==='apple'&&ios)?saved:ios?'apple':'web',{persist:false});
+changeMode(['web','local'].includes(saved)||(saved==='apple'&&ios)?saved:'web',{persist:false});
 if(get('orionApproved')==='yes'&&orion.supported){
  const p=orion.prepare({allowDownload:false});updateButtons();
  p.then(()=>{renderVoices();if(get('voice')===ORION_URI)$('voice').value=ORION_URI}).catch(()=>{}).finally(updateButtons);

@@ -29,3 +29,22 @@ test('save failure remains visible and stops continuous operation, while speech 
  assert.equal(await f.turn.run({text:'oi',continuous:true}),false);
  assert.ok(f.events.includes('resposta')); assert.deepEqual(statuses.at(-1),['error','Resposta disponível. Não foi possível salvar a memória: conflito']);
 });
+test('voice echo test validates listening and speaking without AI or storing conversation',async()=>{
+ const f=fixture({onAnswer:()=>{throw Error('test must not retain input')}});
+ f.engine.ready=false;f.engine.generate=()=>{throw Error('test must not generate')};
+ assert.equal(await f.turn.run({voiceTest:true}),true);
+ assert.deepEqual(f.events,['listening','reply:Teste de voz: ouvi você dizer pergunta.','speaking','Teste de voz: ouvi você dizer pergunta.','idle']);
+});
+test('a continuous two-turn conversation returns to listening and supports spoken stop',async()=>{
+ const f=fixture();
+ const input=['Olá','Outra pergunta','TECNO, pare'];
+ f.voice.listen=async()=>input.shift();
+ assert.equal(await f.turn.run({continuous:true}),true);
+ assert.equal(f.events.filter(x=>x==='listening').length,3);
+ assert.equal(f.events.filter(x=>x==='speaking').length,2);
+ assert.equal(input.length,0);
+});
+test('explicit utility works before a general model is available',async()=>{
+ const f=fixture();f.engine.ready=false;f.engine.readyFor=input=>input==='que horas são';
+ assert.equal(await f.turn.run({text:'que horas são'}),true);
+});

@@ -46,3 +46,13 @@ test('note listing bounded and honest about omitted content',()=>{
   assert.match(answer,/cinco últimas/);
   assert.match(answer,/conteúdo completo em Memória/);
 });
+test('explicit spoken notes and project commands work without slash syntax',()=>{
+ const m=create();
+ assert.match(localReply('Crie projeto Estudos.',m),/Estudos criado/);
+ assert.match(localReply('Anote revisar Libras amanhã.',m),/Nota criada/);
+ assert.equal(m.notes[0].text,'revisar Libras amanhã.');
+ assert.match(localReply('Ative projeto Geral.',m),/Geral ativado/);
+ assert.equal(m.notes.length,0);
+ assert.match(localReply('Ative projeto Estudos',m),/Estudos ativado/);
+ assert.equal(m.notes.length,1);
+});

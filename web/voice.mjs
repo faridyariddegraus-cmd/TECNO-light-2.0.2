@@ -24,6 +24,29 @@ function errorOf(cause, fallback) {
 function portuguese(voice) {
   return typeof voice?.lang === 'string' && /^pt(?:-|$)/i.test(voice.lang);
 }
+function chunksOf(text, limit = 220) {
+  // Short utterances reduce the chance that mobile speech engines cut off long
+  // replies. Preserve punctuation and avoid splitting surrogate pairs.
+  const chunks = [];
+  let chars = Array.from(text);
+  while (chars.length > limit) {
+    const head = chars.slice(0, limit);
+    let cut = -1;
+    for (let i = head.length - 1; i >= Math.floor(limit * 0.5); i--) {
+      if (/[.!?;:\n]/.test(head[i])) { cut = i + 1; break; }
+    }
+    if (cut < 0) {
+      for (let i = head.length - 1; i > 0; i--) {
+        if (/\s/.test(head[i])) { cut = i + 1; break; }
+      }
+    }
+    const part = chars.splice(0, cut > 0 ? cut : limit).join('').trim();
+    if (part) chunks.push(part);
+  }
+  const rest = chars.join('').trim();
+  if (rest) chunks.push(rest);
+  return chunks;
+}
 function rank(voice) {
   return (voice.localService === true ? 8 : 0) +
     (voice.lang?.toLowerCase() === 'pt-br' ? 4 : portuguese(voice) ? 2 : 0) +
@@ -31,13 +54,16 @@ function rank(voice) {
 }
 export class Voice {
   constructor({onStatus = () => {}, env = globalThis, startTimeoutMs = 8000,
-    recognitionTimeoutMs = 60000, utteranceTimeoutMs = null} = {}) {
+    recognitionTimeoutMs = 60000, utteranceTimeoutMs = null, finalDelayMs = 500} = {}) {
     this.env = env;
     this.onStatus = onStatus;
     this.startTimeoutMs = startTimeoutMs;
     this.recognitionTimeoutMs = recognitionTimeoutMs;
     this.utteranceTimeoutMs = utteranceTimeoutMs;
+    this.finalDelayMs = finalDelayMs;
     this.operation = null;
+    this.primedKey = null;
+    this.localRecognitionState = 'unknown';
   }
 
   get recognitionCtor() {
@@ -86,12 +112,51 @@ export class Voice {
     };
   }
 
+  canListen({allowNetwork = false} = {}) {
+    const d = this.diagnostics();
+    return d.recognition && ((d.localRecognition && !['unavailable','downloadable','downloading'].includes(this.localRecognitionState)) || allowNetwork === true);
+  }
+
+  _selection({voiceURI = '', allowNetwork = false} = {}) {
+    const synth = this.synthesis, Utterance = this.env.SpeechSynthesisUtterance;
+    if (!synth || !Utterance) throw new VoiceError('Síntese de voz indisponível neste navegador.', 'unsupported');
+    const allowed = this._voices().filter(v => allowNetwork === true || v.localService === true);
+    let selected = voiceURI ? allowed.find(v => v.voiceURI === voiceURI) : null;
+    if (voiceURI && !selected) throw new VoiceError('Voz selecionada indisponível ou não autorizada para uso local.', 'voice-unavailable');
+    selected ||= allowed.filter(portuguese).sort((a, b) => rank(b) - rank(a))[0];
+    if (!selected && allowNetwork !== true) throw new VoiceError(
+      'Nenhuma voz local em português detectada. Escolha uma voz local ou autorize o serviço de voz do navegador.', 'local-unavailable');
+    // When Safari does not enumerate voices, its default is allowed exclusively
+    // after explicit consent. No claim of local execution is made in this case.
+    const key = JSON.stringify([allowNetwork === true, selected?.voiceURI ?? 'system-default']);
+    return {synth, Utterance, selected, key};
+  }
+
+  canSpeak(options = {}) {
+    try { this._selection(options); return true; } catch { return false; }
+  }
+
+  isPrimed(options = {}) {
+    try { return this.primedKey !== null && this.primedKey === this._selection(options).key; }
+    catch { return false; }
+  }
+
+  // Must be called immediately inside a trusted click. The greeting is a real
+  // utterance, not muted/simulated success. A fresh page or changed voice must
+  // be verified again, and the user may still need a further microphone gesture.
+  prime(options = {}) {
+    if (this.isPrimed(options)) return Promise.resolve(true);
+    return this.speak('Pronto. Pode falar.', options).then(() => true);
+  }
+
   async localRecognitionAvailability() {
     const Recognition = this.recognitionCtor;
     if (!this.diagnostics().localRecognition) return 'unsupported';
     if (typeof Recognition.available !== 'function') return 'unknown';
     try {
-      return await Recognition.available({langs: [PT], processLocally: true});
+      const state = await Recognition.available({langs: [PT], processLocally: true});
+      this.localRecognitionState = state;
+      return state;
     } catch { return 'unknown'; }
   }
 
@@ -106,7 +171,9 @@ export class Voice {
     if (!this.canInstallLocalRecognition()) {
       throw new VoiceError('Instalação de idioma não suportada neste navegador.', 'unsupported');
     }
-    return !!(await Recognition.install({langs: [PT], processLocally: true}));
+    const installed = !!(await Recognition.install({langs: [PT], processLocally: true}));
+    if (installed) this.localRecognitionState = 'available';
+    return installed;
   }
 
   _schedule(op, name, ms, callback) {
@@ -128,7 +195,7 @@ export class Voice {
     for (const t of op.timers.values()) clearTimeout(t);
     op.timers.clear();
     // Clear handlers before cancelling, since some engines synchronously emit end/error.
-    for (const name of op.handlers) op.target[name] = null;
+    if (op.target) for (const name of op.handlers) op.target[name] = null;
     if (terminate) {
       try {
         if (op.kind === 'listen') op.target.abort();
@@ -150,6 +217,7 @@ export class Voice {
     if (op?.kind !== 'listen' || op.finishing) return false;
     op.finishing = true;
     this._clear(op, 'max');
+    this._clear(op, 'final');
     this._schedule(op, 'finish', 6000, () => this._settle(op,
       new VoiceError('O navegador não concluiu a transcrição.', 'timeout'), undefined, true));
     try { op.target.stop(); }
@@ -168,7 +236,7 @@ export class Voice {
       target.interimResults = true;
       target.continuous = false;
       target.maxAlternatives = 1;
-      if (allowNetwork !== true) {
+      if (allowNetwork !== true || (this.localRecognitionState === 'available' && 'processLocally' in target)) {
         if (!('processLocally' in target)) throw new VoiceError(
           'O navegador não garante transcrição local. Digite ou autorize explicitamente o serviço de voz do navegador.', 'local-unavailable');
         target.processLocally = true;
@@ -180,7 +248,7 @@ export class Voice {
     }
     return new Promise((resolve, reject) => {
       const op = {kind: 'listen', target, resolve, reject, timers: new Map(), handlers: [
-        'onstart', 'onresult', 'onerror', 'onend'
+        'onstart', 'onresult', 'onerror', 'onend', 'onspeechend'
       ], final: '', finishing: false};
       this.operation = op;
       this._status('Preparando microfone');
@@ -200,11 +268,24 @@ export class Voice {
           if (piece) (result.isFinal ? final : partial).push(piece);
         }
         op.final = final.join(' ');
+        this._clear(op, 'final');
+        // continuous=false ordinarily ends the recognizer by itself. A
+        // final-only result also arms a short watchdog for engines that omit
+        // onend; an interim result resets it instead of cutting off speech.
+        if (op.final && !partial.length && !op.finishing) {
+          this._schedule(op, 'final', this.finalDelayMs, () => this.finishListening());
+        }
         try { onPartial([...final, ...partial].join(' ').trim(), op.final); } catch { /* UI observer */ }
+      };
+      target.onspeechend = () => {
+        if (this.operation !== op || op.finishing) return;
+        // Let the final result arrive before asking for the recognition end.
+        if (op.final) this._schedule(op, 'final', this.finalDelayMs, () => this.finishListening());
       };
       target.onerror = event => {
         if (this.operation !== op) return;
         const code = event.error || 'recognition-error';
+        if (target.processLocally === true && code === 'language-not-supported') this.localRecognitionState = 'unavailable';
         this._settle(op, new VoiceError(recognitionMessages[code] || 'Falha na transcrição: ' + code, code), undefined, true);
       };
       target.onend = () => {
@@ -221,55 +302,92 @@ export class Voice {
     });
   }
 
-  speak(text, {voiceURI = '', rate = 1, allowNetwork = false} = {}) {
+  speak(text, options = {}) {
     this.stop();
     text = String(text ?? '').trim();
     if (!text) return Promise.reject(new VoiceError('Não há texto para reproduzir.', 'empty'));
-    const synth = this.synthesis, Utterance = this.env.SpeechSynthesisUtterance;
-    if (!synth || !Utterance) return Promise.reject(new VoiceError('Síntese de voz indisponível neste navegador.', 'unsupported'));
-    const voices = this._voices();
-    const allowed = voices.filter(v => allowNetwork === true || v.localService === true);
-    let selected = voiceURI ? allowed.find(v => v.voiceURI === voiceURI) : null;
-    if (voiceURI && !selected) return Promise.reject(new VoiceError('Voz selecionada indisponível ou não autorizada para uso local.', 'voice-unavailable'));
-    selected ||= allowed.filter(portuguese).sort((a, b) => rank(b) - rank(a))[0];
-    if (!selected && allowNetwork !== true) return Promise.reject(new VoiceError(
-      'Nenhuma voz local em português detectada. Use texto ou selecione uma voz local instalada.', 'local-unavailable'));
-    let target;
-    try {
-      target = new Utterance(text);
-      target.lang = selected?.lang || PT;
-      if (selected) target.voice = selected;
-      target.rate = Number.isFinite(Number(rate)) ? Math.min(1.3, Math.max(0.7, Number(rate))) : 1;
-    } catch (cause) { return Promise.reject(errorOf(cause, 'Falha ao preparar a síntese.')); }
+    let selection;
+    try { selection = this._selection(options); }
+    catch (error) { return Promise.reject(error); }
+    const {synth, Utterance, selected, key} = selection;
+    const rate = Number.isFinite(Number(options.rate)) ? Math.min(1.3, Math.max(0.7, Number(options.rate))) : 1;
+    const chunks = chunksOf(text);
     return new Promise((resolve, reject) => {
-      // Strong reference to the utterance until it completes prevents premature disposal.
-      const op = {kind: 'speak', target, synth, resolve, reject, timers: new Map(), handlers: [
+      // Keep a strong reference for mobile engines. One logical turn owns
+      // all chunks, so Stop interrupts the entire reply, not just one part.
+      const op = {kind: 'speak', target: null, synth, resolve, reject, timers: new Map(), handlers: [
         'onstart', 'onerror', 'onend'
       ]};
       this.operation = op;
       this._status('Preparando reprodução');
-      target.onstart = () => {
+      let index = 0;
+      const fail = error => {
+        this.primedKey = null;
+        this._settle(op, error, undefined, true);
+      };
+      const advance = () => {
         if (this.operation !== op) return;
-        this._clear(op, 'start');
-        this._status('Falando');
+        let target;
+        try {
+          target = new Utterance(chunks[index]);
+          target.lang = selected?.lang || PT;
+          if (selected) target.voice = selected;
+          target.rate = rate;
+          target.volume = 1;
+        } catch (cause) {
+          // No target means there are no event handlers to clear.
+          if (!op.target) op.target = {};
+          fail(errorOf(cause, 'Falha ao preparar a síntese.'));
+          return;
+        }
+        op.target = target;
+        let started = false;
+        const current = () => this.operation === op && op.target === target;
+        target.onstart = () => {
+          if (!current()) return;
+          started = true;
+          this._clear(op, 'start');
+          this._status('Falando');
+        };
+        target.onerror = event => {
+          if (!current()) return;
+          const code = event.error || 'speech-error';
+          fail(new VoiceError(
+            code === 'not-allowed' ? 'O navegador bloqueou a voz. Toque em ouvir ou conversar para liberar o áudio.' : 'Falha na reprodução de voz: ' + code,
+            code));
+        };
+        target.onend = event => {
+          if (!current()) return;
+          // Some WebKit versions omit onstart. Accept a real elapsed speech
+          // duration, but never call an instantaneous end a successful test.
+          if (!started && !(Number.isFinite(event?.elapsedTime) && event.elapsedTime > 0)) {
+            fail(new VoiceError('A reprodução terminou sem confirmação de áudio. Toque em ouvir e teste o volume.', 'unconfirmed'));
+            return;
+          }
+          this._clear(op, 'start');
+          this._clear(op, 'max');
+          for (const h of op.handlers) target[h] = null;
+          index++;
+          if (index < chunks.length) advance();
+          else {
+            this.primedKey = key;
+            this._settle(op, null, undefined);
+          }
+        };
+        this._schedule(op, 'start', this.startTimeoutMs, () => fail(
+          new VoiceError('A voz não iniciou. Toque em reproduzir novamente e verifique o volume.', 'timeout')));
+        const timeout = this.utteranceTimeoutMs ?? Math.min(180000, Math.max(18000, chunks[index].length * 190 / rate));
+        this._schedule(op, 'max', timeout, () => fail(
+          new VoiceError('O navegador não concluiu a reprodução de voz.', 'timeout')));
+        try {
+          // First call stays inside click when possible. Resume a stuck
+          // synthesis queue after an OS audio interruption, but never assume
+          // resume() bypasses browser autoplay policy.
+          if (synth.paused === true) synth.resume?.();
+          synth.speak(target);
+        } catch (cause) { fail(errorOf(cause, 'Falha ao iniciar a síntese de voz.')); }
       };
-      target.onerror = event => {
-        const code = event.error || 'speech-error';
-        this._settle(op, new VoiceError('Falha na reprodução de voz: ' + code, code), undefined, true);
-      };
-      target.onend = () => {
-        if (this.operation !== op) return;
-        this._settle(op, null, undefined);
-      };
-      this._schedule(op, 'start', this.startTimeoutMs, () => this._settle(op,
-        new VoiceError('A voz não iniciou. Toque em reproduzir novamente e verifique o volume.', 'timeout'), undefined, true));
-      const timeout = this.utteranceTimeoutMs ?? Math.min(180000, Math.max(18000, text.length * 190 / target.rate));
-      this._schedule(op, 'max', timeout, () => this._settle(op,
-        new VoiceError('O navegador não concluiu a reprodução de voz.', 'timeout'), undefined, true));
-      try {
-        // Invoke directly from a click when possible. Some browsers restrict autoplay.
-        synth.speak(target);
-      } catch (cause) { this._settle(op, errorOf(cause, 'Falha ao iniciar a síntese de voz.'), undefined, true); }
+      advance();
     });
   }
 }
