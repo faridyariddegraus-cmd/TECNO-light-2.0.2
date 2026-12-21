@@ -1,27 +1,20 @@
 # TECNO LIGHT 2.0.2
 
-Assistente pessoal **voice-first**, offline-first, multiplataforma e sem dependência obrigatória de APIs externas.
+Assistente voice-first em desenvolvimento. **O README é documentação, não a interface do aplicativo.**
 
-## Estado verificável
-Esta é uma **base inicial de desenvolvimento**, não um aplicativo iOS compilado. Não há integração ativa com Apple Foundation Models, modelo generativo embarcado, voz premium ou conversa full-duplex nativa. Não declarar esses recursos como prontos.
+## Abrir a interface web
+- Após ativar o GitHub Pages com origem **GitHub Actions**, o endereço previsto é: https://faridyariddegraus-cmd.github.io/TECNO-light-2.0.2/
+- A interface também está nos arquivos [web/](web/). Abrir arquivos no GitHub mostra o código, não executa o site.
+- A publicação automática está configurada em [pages.yml](.github/workflows/pages.yml); sua ativação e o resultado do deploy ainda precisam ser confirmados em Settings → Pages e Actions.
 
-## Princípios
-- O usuário escolhe entre os mecanismos de IA **efetivamente disponíveis**; mecanismos não detectados aparecem indisponíveis.
-- Nenhuma chave de API é solicitada nesta etapa.
-- Conversação por voz deve ter escuta, detecção de pausas, interrupção da fala (barge-in), síntese, cancelamento e indicadores de privacidade.
-- Vozes são descobertas no dispositivo; vozes premium externas não são incluídas sem arquivos e licenças verificadas.
-- O projeto antigo permanece independente.
-- Segurança SHIELD: microfone com permissão explícita, indicadores e nenhuma gravação bruta persistida por padrão.
-- ZERO: uso adaptativo de energia e recursos.
-- NMENOS: memória local e exportação sob controle do usuário.
+## Estado real
+- Web: interface de orbe, seleção de vozes do navegador, síntese e transcrição quando suportadas. **Sem LLM generativo na web.**
+- iOS: código Swift para Foundation Models, reconhecimento local e conversa sequencial; **não compilado nem validado no iPhone**.
+- Android: implementação nativa pendente.
+- Sem chaves de API e sem serviços pagos obrigatórios.
 
-## Estrutura
-- `web/`: protótipo de seleção de vozes e demonstração de fluxo de voz usando APIs do navegador, quando disponíveis.
-- `ios/`: contrato e ponto de partida Swift para Foundation Models, Speech e AVSpeechSynthesizer.
-- `docs/`: arquitetura e limitações.
+## Limitações
+A publicação do site não habilita o Foundation Models da Apple no navegador. Para isso é necessário um aplicativo nativo iOS compatível. O reconhecimento de fala do navegador pode depender de serviços online e não é garantidamente offline.
 
-## Testar a versão web
-Servir a pasta `web` por HTTPS ou localhost (por exemplo `python3 -m http.server 8080 --directory web`). A interface web NÃO usa Foundation Models da Apple. Voz e reconhecimento de fala no navegador dependem de suporte e podem usar serviços do navegador/SO; portanto não são garantidamente offline. Para processamento estritamente local, usar uma implementação nativa verificada.
-
-## Próximas etapas
-Implementar aplicativo iOS nativo, verificar APIs Apple disponíveis no SDK alvo, testar no aparelho, depois integrar motor de conversa, seleção de voz, memória e demais agentes. Android terá adaptador próprio. Não colocar segredos em repositório público.
+## Arquitetura
+Veja [docs/architecture.md](docs/architecture.md) e [ios/README.md](ios/README.md).
