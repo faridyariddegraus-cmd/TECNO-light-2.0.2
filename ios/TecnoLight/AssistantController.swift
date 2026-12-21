@@ -16,10 +16,13 @@ final class AssistantController: ObservableObject {
     let voice = VoiceServices()
     private let apple = AppleModelEngine()
     private var generation: Task<Void, Never>?
+    private var turnID = 0
 
     init() {
-        voice.onFinalTranscript = { [weak self] text in
-            self?.submit(text)
+        voice.onFinalTranscript = { [weak self] text in self?.submit(text) }
+        voice.onSpeechFinished = { [weak self] in
+            guard let self, self.automaticListening else { return }
+            Task { await self.startListening() }
         }
     }
 
@@ -42,11 +45,29 @@ final class AssistantController: ObservableObject {
         UserDefaults.standard.set(value, forKey: "tecno.rate")
     }
 
+    func startConversation() async {
+        automaticListening = true
+        await startListening()
+        if !voice.isListening { automaticListening = false }
+    }
+
     func startListening() async {
         guard !isProcessing else { return }
         status = "Ouvindo"
         await voice.startListening()
         if !voice.isListening { status = voice.errorMessage ?? "Microfone indisponível" }
+    }
+
+    // Interrupção por botão: cancela resposta e reabre a escuta.
+    // Não promete barge-in acústico simultâneo, que requer AEC/VAD próprios.
+    func interruptAndListen() async {
+        turnID += 1
+        generation?.cancel()
+        generation = nil
+        isProcessing = false
+        voice.stopSpeaking()
+        automaticListening = true
+        await startListening()
     }
 
     func submit(_ text: String) {
@@ -57,25 +78,38 @@ final class AssistantController: ObservableObject {
         voice.stopSpeaking()
         isProcessing = true
         status = "Pensando"
+        turnID += 1
+        let currentTurn = turnID
         generation = Task {
-            defer { isProcessing = false; generation = nil }
+            defer {
+                if currentTurn == turnID {
+                    isProcessing = false
+                    generation = nil
+                }
+            }
             guard selectedEngine == "apple", apple.availability().0 else {
                 status = "Motor selecionado indisponível"
+                automaticListening = false
                 return
             }
             do {
                 let answer = try await apple.respond(to: text)
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, currentTurn == turnID else { return }
                 response = answer
                 status = "Respondendo"
                 voice.speak(answer, voiceIdentifier: selectedVoice.isEmpty ? nil : selectedVoice, rate: voiceRate)
             } catch {
-                if !Task.isCancelled { status = "Erro: \(error.localizedDescription)" }
+                if !Task.isCancelled, currentTurn == turnID {
+                    status = "Erro: \(error.localizedDescription)"
+                    automaticListening = false
+                }
             }
         }
     }
 
     func stop() {
+        automaticListening = false
+        turnID += 1
         generation?.cancel()
         generation = nil
         isProcessing = false
