@@ -45,13 +45,18 @@ struct ContentView: View {
                         }
                     }
                     HStack {
-                        Button("Conversar") { Task { await assistant.startListening() } }
+                        Button("Iniciar conversa contínua") { Task { await assistant.startConversation() } }
                             .buttonStyle(.borderedProminent)
                         Button("Concluir fala") { assistant.voice.finishTurn() }
                             .buttonStyle(.bordered)
                         Button("Parar") { assistant.stop() }
                             .buttonStyle(.bordered)
                     }
+                    Button("Interromper resposta e falar") { Task { await assistant.interruptAndListen() } }
+                        .buttonStyle(.borderedProminent)
+                    Text(assistant.automaticListening ? "Modo contínuo ativo: a escuta reinicia depois da resposta falada." : "Modo contínuo desligado.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     TextField("Ou digite uma mensagem", text: $typedText)
                         .textFieldStyle(.roundedBorder)
                         .onSubmit {
