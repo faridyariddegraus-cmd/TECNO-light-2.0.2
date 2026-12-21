@@ -1,37 +1,31 @@
-# Aplicativo nativo iOS — código-fonte
+# Aplicativo nativo iOS (código fonte)
 
-## Requisitos
-- Mac com Xcode e SDK iOS que inclua o framework FoundationModels.
-- iPhone compatível com Apple Intelligence e modelo disponível.
-- Permissões de microfone e reconhecimento de fala.
-- Configurar o deployment target conforme a versão do SDK que oferece FoundationModels (iOS 26 ou superior).
+Projeto SwiftUI para iPhone e iPad com iOS 26 ou posterior. O app usa `SystemLanguageModel.default` (Apple Foundation Models no dispositivo), sem APIs de IA externas, chaves ou modelos Gemma adicionais. A PWA tem integração independente e não acessa diretamente o framework Swift.
 
-## Montagem no Xcode
-1. Criar projeto iOS App em SwiftUI, com deployment target iOS 26+.
-2. Adicionar todos os arquivos de `ios/TecnoLight/` ao target do aplicativo.
-3. Adicionar as descrições de privacidade no Info.plist:
-   - `NSMicrophoneUsageDescription`: "TECNO precisa do microfone para conversar por voz."
-   - `NSSpeechRecognitionUsageDescription`: "TECNO transcreve sua fala para responder."
-4. Assinar com uma equipe Apple autorizada e compilar no Xcode.
-5. Testar disponibilidade do modelo, reconhecimento offline pt-BR, vozes instaladas, áudio e interrupções no iPhone.
+## Requisitos e abertura
+- Xcode com SDK do iOS 26 ou posterior. Abra `TecnoLight.xcodeproj` e use o esquema `TecnoLight`.
+- Para executar em iPhone físico, são necessários um aparelho compatível, Apple Intelligence habilitada e pronta, suporte ao idioma e assinatura Apple devidamente autorizada. Não é um IPA assinado.
+- Para somente compilar em simulador, sem assinatura:
+  ```sh
+  xcodebuild -project ios/TecnoLight.xcodeproj -scheme TecnoLight \
+    -configuration Debug -destination 'generic/platform=iOS Simulator' \
+    CODE_SIGNING_ALLOWED=NO build
+  ```
+- O workflow `ios-native.yml` usa apenas runner padrão `macos-26` em repositório público e confirma compilação e permissões declaradas. Compilação não confirma funcionamento físico do modelo ou áudio.
 
-## Funcionalidade implementada em fonte
-- Seleção de motor de IA com disponibilidade real do Foundation Models.
-- Sessão de geração textual local via FoundationModels.
-- Captura de microfone e reconhecimento de fala local, **se disponível**.
-- Seleção de voz do sistema, síntese e amostra.
-- Botões para iniciar, concluir fala e interromper.
-- Encerramento automático de turno após aproximadamente 1,15 s sem mudança na transcrição parcial.
-- Modo de conversa sequencial: ao terminar a síntese, o aplicativo reinicia a escuta.
-- Interrupção manual da fala e geração, com retorno à escuta.
-- Continuidade de contexto dentro de uma sessão Foundation Models.
+## Funções
+- Verificação real da disponibilidade do Apple Foundation Models e do português brasileiro.
+- Autoteste explícito que só declara geração bem-sucedida depois de receber texto não vazio do modelo.
+- Os 12 perfis consultivos são instruções diferentes aplicadas ao modelo local, não ferramentas de controle remoto. Mudar de perfil descarta a sessão anterior.
+- Mensagens digitadas e transcrições, resposta textual, cópia, prévia da voz sem modelo, seleção e velocidade da voz instalada.
+- Transcrição explícita independente da IA; reconhecimento exige suporte no dispositivo e não faz fallback de áudio para servidores.
+- Conversação por turnos (escuta, processamento, síntese, retorno à escuta), com botão Parar. Interrupção, negação de permissão e callbacks obsoletos não liberam geração paralela.
+- Limites de contexto: sessão breve (até quatro turnos; mensagens limitadas a 2200 bytes) para reduzir recursos. Não há histórico durável no app nativo.
 
-## Limitações explícitas
-- Não há compilação, assinatura nem teste em iPhone nesta entrega.
-- A detecção automática usa silêncio inferido da estabilidade da transcrição (não é VAD acústico); pode encerrar cedo ou tarde, especialmente com hesitações.
-- Não há barge-in acústico full-duplex: a interrupção ocorre pelo botão, pois microfone simultâneo à síntese exigiria cancelamento de eco e validação específica.
-- O modo contínuo reinicia a escuta após a síntese; não garante funcionamento em segundo plano nem operação sem toque inicial.
-- Não há pacote Fish Speech ou vozes de terceiros incluídos.
-- Não há IA Android, nem sincronização com o TECNO principal.
-- Apple Foundation Models pode não estar disponível por idioma, configuração ou dispositivo. A disponibilidade do modelo não garante reconhecimento de fala local em pt-BR.
-- Swift APIs podem exigir pequenos ajustes conforme a versão exata do Xcode; validar com compilação.
+## Limitações a validar
+- Build de CI para simulador não equivale a um app iOS distribuível. Não há assinatura, IPA, instalação física ou teste de Apple Intelligence no iPhone.
+- Não há escuta simultânea à fala (barge-in acústico), reconhecimento garantido em segundo plano, cancelamento de eco validado, garantia de voz em modo avião ou qualidade específica de voz.
+- A detecção de pausa utiliza estabilidade da transcrição por aproximadamente 1,8 s e tempo máximo de escuta de 50 s; pode falhar em hesitações ou frases longas.
+- O modelo pode recusar, falhar ou ultrapassar o contexto. A interface informa as falhas e não sintetiza respostas fictícias.
+- O aplicativo não acessa notificações, arquivos, mensagens ou aplicativos externos. Sem Gemma nativo, cofre persistente, sincronização ou agentes executores neste módulo.
+- O sistema pode descarregar o modelo, gerir suas vozes ou não disponibilizar português. Somente teste em aparelho físico valida a experiência e o funcionamento offline.

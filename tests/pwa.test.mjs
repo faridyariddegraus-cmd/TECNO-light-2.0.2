@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const read = name => readFileSync(new URL('../web/' + name, import.meta.url));
 const sw = read('sw.js').toString('utf8');
 const assets = ['index.html', 'style.css', 'main.js', 'engine.mjs', 'model-worker.mjs', 'voice.mjs',
-  'memory.mjs', 'vault.mjs', 'turn.mjs', 'pwa.mjs', 'manifest.webmanifest',
+  'memory.mjs', 'vault.mjs', 'turn.mjs', 'apple-shortcut.mjs', 'local-tools.mjs', 'pwa.mjs', 'manifest.webmanifest',
   'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 test('manifest uses installable relative subpath and actual icon dimensions', () => {

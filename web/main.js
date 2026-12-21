@@ -2,48 +2,134 @@ import {ModelEngine} from './engine.mjs';
 import {Voice} from './voice.mjs';
 import {Memory, AGENTS, buildMessages} from './memory.mjs';
 import {TurnController} from './turn.mjs';
+import {AppleShortcutBridge,isIOS} from './apple-shortcut.mjs';
+import {localReply} from './local-tools.mjs';
 import {registerPWA} from './pwa.mjs';
+
 const $=id=>document.getElementById(id);
 const get=key=>{try{return localStorage.getItem('tecno.203.'+key)}catch{return null}};
 const put=(key,value)=>{try{localStorage.setItem('tecno.203.'+key,value);return true}catch{return false}};
 const set=(id,value)=>{if($(id))$(id).textContent=value};
 const enable=(id,value)=>{if($(id))$(id).disabled=!value};
+const hide=(id,value)=>{if($(id))$(id).hidden=value};
 function status(state,message){set('status',message);if($('orb'))$('orb').dataset.state=state}
-const memory=new Memory();
+function showError(e){status('error',String(e?.message||e));updateButtons()}
+const ios=isIOS();
+const memory=new Memory(), apple=new AppleShortcutBridge();
+let mode='web', models=[], changing=false, memoryBusy=false, turn, pendingTimer, packageBusy=false;
 const voice=new Voice({onStatus:()=>queueMicrotask(updateButtons)});
 const engine=new ModelEngine({
  onStatus:(state,detail)=>{
   set('engineInfo',typeof detail==='string'?detail:state);
-  if(!turn?.active)status(state,typeof detail==='string'?detail:state);
+  if(mode==='web'&&!turn?.active)status(state,typeof detail==='string'?detail:state);
   updateButtons();
  },
- onProgress:p=>set('progress',p.text||Math.round((p.progress||0)*100)+'%')
+ onProgress:p=>set('progress',p.text||((p.progress==null?'Aguardando…':Math.round(p.progress*100)+'%')))
 });
-let models=[], changing=false, memoryBusy=false, turn;
+const activeEngine={
+ get ready(){return mode==='local'||(mode==='web'&&engine.ready)},
+ async generate(messages){return mode==='local'?localReply(messages.at(-1).content,memory):engine.generate(messages)},
+ stop(){if(mode==='web')engine.stop()}
+};
 function options(){return {allowNetwork:!!$('allowNetwork').checked,voiceURI:$('voice').value,rate:Number($('rate').value)}}
+function blocked(){return !!turn?.active||memoryBusy||!!apple.pending}
 function updateButtons(){
- const active=!!turn?.active, loading=changing||['loading','probing','stopping'].includes(engine.state);
- enable('load',!active&&!loading&&models.length>0&&!engine.ready);
- enable('engine',!active&&!loading&&!engine.ready);
- enable('modelCancel',loading||engine.ready);
- enable('send',!active&&!loading&&!memoryBusy);
- enable('listen',!active&&!loading&&!memoryBusy&&voice.diagnostics().recognition);
- enable('stop',active||voice.speaking||voice.listening);
+ const pending=!!apple.pending, active=!!turn?.active, locked=active||memoryBusy||pending;
+ const loading=changing||['loading','probing','stopping'].includes(engine.state);
+ const audioBusy=voice.speaking||voice.listening, d=voice.diagnostics();
+ const canListen=d.recognition&&(d.localRecognition||$('allowNetwork').checked);
+ enable('engineMode',!locked&&!loading&&!audioBusy);
+ enable('load',mode==='web'&&!locked&&!loading&&models.length>0&&!engine.ready);
+ enable('engine',mode==='web'&&!locked&&!loading&&!engine.ready&&models.length>0);
+ enable('modelCancel',mode==='web'&&!active&&(loading||engine.ready));
+ enable('autoload',mode==='web'&&!loading);
+ enable('send',!locked&&(mode!=='web'||!loading));
+ enable('listen',!locked&&canListen);
+ enable('stop',active||audioBusy||pending);
  enable('finish',active&&voice.listening);
- enable('preview',!active);
- enable('readReply',!active&&!!$('reply').value);
- enable('agent',!active&&!memoryBusy);enable('project',!active&&!memoryBusy);
- enable('addProject',!active&&!memoryBusy);enable('lock',!active&&!memoryBusy);enable('unlock',!active&&!memoryBusy&&!memory.unlocked);enable('clear',!active&&!memoryBusy);enable('addNote',!active&&!memoryBusy);for(const el of $('notes')?.querySelectorAll?.('button')||[])el.disabled=active||memoryBusy;
+ enable('preview',!locked&&!audioBusy&&d.synthesis);
+ enable('speechTest',!locked&&!audioBusy&&d.synthesis);
+ enable('toneTest',!active&&!audioBusy&&!pending&&!!(window.AudioContext||window.webkitAudioContext));
+ enable('readReply',!locked&&!audioBusy&&!!$('reply').value&&d.synthesis);
+ enable('voice',!locked&&!audioBusy&&voice.listVoices().some(v=>v.localService||$('allowNetwork').checked));
+ enable('rate',!locked&&!audioBusy&&d.synthesis);
+ enable('allowNetwork',!memoryBusy&&!pending);
+ enable('agent',mode!=='local'&&!locked);
+ enable('project',!locked);
+ enable('addProject',!locked);enable('lock',!locked);enable('unlock',!locked&&!memory.unlocked);enable('clear',!locked);enable('addNote',!locked);
+ for(const el of $('notes')?.querySelectorAll?.('button')||[])el.disabled=locked;
+ enable('appleInstall',mode==='apple'&&!locked&&!audioBusy);
+ enable('applePaste',mode==='apple'&&pending&&!memoryBusy&&typeof navigator.clipboard?.readText==='function');
+ enable('appleImport',mode==='apple'&&pending&&!memoryBusy&&!!$('appleReturn').value.trim());
+ enable('appleCancel',mode==='apple'&&pending&&!memoryBusy);
+ enable('appleReturn',mode==='apple'&&pending&&!memoryBusy);
+ enable('refresh',mode==='web'&&!locked&&!loading&&!engine.ready);
+ enable('nativeRefresh',!active);
+ enable('installSpeech',!locked&&!audioBusy&&!packageBusy&&voice.canInstallLocalRecognition());
+ if($('transcript'))$('transcript').readOnly=active||pending||memoryBusy;
 }
-turn=new TurnController({engine,voice,options,
- makeMessages:input=>buildMessages(input,memory,{agentId:$('agent').value}),
+turn=new TurnController({engine:activeEngine,voice,options,
+ makeMessages:input=>mode==='local'?[{role:'user',content:input}]:buildMessages(input,memory,{agentId:$('agent').value}),
  onStatus:(s,m)=>{status(s,m);queueMicrotask(updateButtons)},
  onTranscript:text=>$('transcript').value=text,
  onReply:text=>{$('reply').value=text;updateButtons()},
- onAnswer:async (user,answer)=>{memory.addTurn(user,answer);await memory.save();renderMemory()}
+ onAnswer:async(user,answer)=>{memoryBusy=true;updateButtons();try{memory.addTurn(user,answer);await memory.save();renderMemory()}finally{memoryBusy=false;updateButtons()}}
 });
-function run(o){if(memoryBusy)return;voice.stop();const p=turn.run(o);updateButtons();p.finally(updateButtons)}
-function showError(e){status('error',String(e?.message||e));updateButtons()}
+function run(o){if(blocked())return;voice.stop();const p=turn.run(o);updateButtons();return p.finally(updateButtons)}
+function clearPending(reason='Espera cancelada no TECNO. O Atalho pode continuar no iOS.'){
+ apple.cancel();clearTimeout(pendingTimer);$('appleReturn').value='';set('appleStatus',reason);status('idle',reason);updateButtons();
+}
+function startApple(input){
+ if(mode!=='apple'||!ios||blocked())return;
+ input=String(input??'').trim();if(!input){status('idle','Escreva ou transcreva uma pergunta.');return}
+ voice.stop();$('reply').value='';$('appleReturn').value='';
+ try{
+  const {url,expiresAt}=apple.begin(buildMessages(input,memory,{agentId:$('agent').value}),{projectId:memory.state.activeProjectId,input,agentId:$('agent').value});
+  if($('appleHelp'))$('appleHelp').open=false;
+  const hint='Atalho solicitado. Retorne a esta mesma página e importe a resposta copiada.';
+  set('appleStatus',hint);status('thinking',hint);updateButtons();
+  pendingTimer=setTimeout(()=>clearPending('A espera expirou. Envie outra pergunta.'),Math.max(0,expiresAt-Date.now()));
+  // Explicit Send gesture, custom iOS URL only; no text forwarded to a web endpoint.
+  window.location.href=url;
+ }catch(e){apple.cancel();clearTimeout(pendingTimer);set('appleStatus',e.message);showError(e)}
+}
+async function importApple(){
+ if(mode!=='apple'||memoryBusy||!apple.pending)return;
+ const pending=apple.pending;
+ if(pending.metadata.projectId!==memory.state.activeProjectId){clearPending('O projeto mudou. Envie a pergunta novamente.');return}
+ try{
+  const {response,metadata}=apple.complete($('appleReturn').value);
+  clearTimeout(pendingTimer);$('appleReturn').value='';$('reply').value=response;
+  memoryBusy=true;updateButtons();
+  const message='Resposta importada. O TECNO não verifica a origem do texto nem o motor do Atalho.';
+  set('appleStatus',message);status('idle',message);
+  try{memory.addTurn(metadata.input,response,metadata.projectId);await memory.save();renderMemory()}
+  catch(e){set('memoryStatus','Resposta exibida, mas a memória não foi salva: '+e.message);showError(e)}
+ }catch(e){set('appleStatus',e.message);showError(e)}
+ finally{memoryBusy=false;updateButtons()}
+}
+$('appleInstall').onclick=()=>{if(mode!=='apple'||blocked())return;set('appleStatus','Abrindo Atalhos, se o iOS permitir. Crie o atalho TECNO LIGHT conforme as instruções.');try{window.location.href='shortcuts://'}catch(e){set('appleStatus','Abra o app Atalhos manualmente. '+e.message)}};
+$('appleReturn').oninput=updateButtons;
+$('applePaste').onclick=async()=>{
+ if(!apple.pending||memoryBusy)return;
+ const before=apple.pending.expiresAt;
+ try{const value=await navigator.clipboard.readText();if(!apple.pending||apple.pending.expiresAt!==before)return;$('appleReturn').value=value;set('appleStatus','Confira o texto copiado e toque em Importar resposta.');}
+ catch(e){set('appleStatus','O iOS não permitiu a leitura. Toque na caixa e cole manualmente.');}
+ finally{updateButtons()}
+};
+$('appleImport').onclick=importApple;
+$('appleCancel').onclick=()=>clearPending();
+$('listen').onclick=()=>run(mode==='apple'?{transcribeOnly:true}:{continuous:true});
+$('send').onclick=()=>mode==='apple'?startApple($('transcript').value):run({text:$('transcript').value});
+$('finish').onclick=()=>voice.finishListening();
+$('stop').onclick=()=>{if(apple.pending)clearPending();else turn.stop();updateButtons()};
+function pauseVoiceOnBackground(){
+ // Do not cancel a pending Shortcuts round-trip when the browser is backgrounded.
+ if(turn.active||voice.speaking||voice.listening){turn.stop();updateButtons()}
+}
+document.addEventListener?.('visibilitychange',()=>{if(document.hidden)pauseVoiceOnBackground();else{updateButtons();renderVoices()}});
+window.addEventListener?.('pagehide',pauseVoiceOnBackground);
+
 function renderVoices(){
  const selected=$('voice').value||get('voice');
  const voices=voice.listVoices().filter(v=>v.localService||$('allowNetwork').checked);
@@ -51,72 +137,115 @@ function renderVoices(){
  for(const v of voices)$('voice').add(new Option(v.name+' · '+v.lang+(v.localService?' · local':' · pode usar rede'),v.voiceURI));
  if(voices.some(v=>v.voiceURI===selected))$('voice').value=selected;
  const d=voice.diagnostics();
- set('voiceStatus','Reconhecimento: '+(d.recognition?'detectado':'indisponível')+' · Vozes locais: '+d.localVoices.length);
- set('audioInfo','Síntese: '+(d.synthesis?'detectada':'indisponível')+' · Reconhecimento local: '+(d.localRecognition?'detectado, sujeito à disponibilidade do idioma':'não confirmado'));
+ set('voiceStatus',(!d.recognition?'Reconhecimento indisponível. Digite sua mensagem.':!d.localRecognition&&!$('allowNetwork').checked?'Transcrição local não confirmada. Digite ou autorize voz pela internet.':'Reconhecimento detectado; idioma e permissão precisam de teste.')+' · Vozes locais pt: '+d.localVoices.length);
+ set('audioInfo','Síntese: '+(d.synthesis?'detectada':'indisponível')+' · Reconhecimento local: '+(d.localRecognition?'API detectada, idioma não confirmado':'não confirmado')+' · Pacote de idioma: '+(voice.canInstallLocalRecognition()?'instalação oferecida':'não suportado'));
+ updateButtons();
 }
 voice.onVoicesChanged(renderVoices);
 $('allowNetwork').checked=false;
-$('allowNetwork').onchange=()=>{renderVoices();set('voiceStatus',$('allowNetwork').checked?'Você autorizou o navegador a usar reconhecimento/síntese pela rede nesta sessão.':'Modo de voz local obrigatório.')};
+$('allowNetwork').onchange=()=>{if(!$('allowNetwork').checked&&(turn.active||voice.speaking||voice.listening))turn.stop();renderVoices();if($('allowNetwork').checked)set('voiceStatus','Você autorizou serviços de voz do navegador que podem usar internet nesta sessão.')};
 $('voice').onchange=()=>put('voice',$('voice').value);
 $('rate').value=get('rate')||'1';
+set('rateLabel',$('rate').value);
 $('rate').oninput=()=>{set('rateLabel',$('rate').value);put('rate',$('rate').value)};
 $('autoload').checked=get('autoload')!=='no';
 $('autoload').onchange=()=>put('autoload',$('autoload').checked?'yes':'no');
-async function preview(text){if(turn.active)return;try{await voice.speak(text,options());set('audioResult','Síntese concluída. Confirme se ouviu a voz.')}catch(e){set('audioResult','Falha de voz: '+e.message)}}
-$('preview').onclick=()=>preview('Olá. Sou o TECNO LIGHT. Este é o teste independente da minha voz.');
+async function preview(text){
+ if(blocked()||voice.speaking||voice.listening)return;
+ try{status('speaking','Reproduzindo voz');const p=voice.speak(text,options());updateButtons();await p;set('audioResult','Síntese concluída. Confirme se ouviu a voz.');status('idle','Teste de voz concluído; confirme se ouviu.')}
+ catch(e){if(e.name!=='AbortError'){set('audioResult','Falha de voz: '+e.message);showError(e)}}
+ finally{updateButtons()}
+}
+$('preview').onclick=()=>preview('Olá. Sou o TECNO LIGHT. Este é o teste independente da voz.');
 $('speechTest').onclick=$('preview').onclick;
 $('readReply').onclick=()=>preview($('reply').value);
-$('toneTest').onclick=async()=>{let ctx;try{const C=window.AudioContext||window.webkitAudioContext;ctx=new C();await ctx.resume();const o=ctx.createOscillator(),g=ctx.createGain();o.connect(g);g.connect(ctx.destination);g.gain.value=.08;o.frequency.value=440;o.start();o.stop(ctx.currentTime+.35);o.onended=()=>ctx.close();set('audioResult','Tom enviado. Confirme se ouviu.')}catch(e){set('audioResult','Falha: '+e.message);ctx?.close().catch(()=>{})}};
-$('listen').onclick=()=>run({continuous:true});
-$('send').onclick=()=>run({text:$('transcript').value});
-$('finish').onclick=()=>voice.finishListening();
-$('stop').onclick=()=>{turn.stop();updateButtons()};
+$('toneTest').onclick=async()=>{let ctx;if(blocked()||voice.speaking||voice.listening)return;try{const C=window.AudioContext||window.webkitAudioContext;ctx=new C();await ctx.resume();const o=ctx.createOscillator(),g=ctx.createGain();o.connect(g);g.connect(ctx.destination);g.gain.value=.08;o.frequency.value=440;o.start();o.stop(ctx.currentTime+.35);o.onended=()=>ctx.close();set('audioResult','Tom enviado. Confirme se ouviu.')}catch(e){set('audioResult','Falha: '+e.message);ctx?.close().catch(()=>{})}};
+$('installSpeech').onclick=async()=>{
+ if(blocked()||packageBusy||!voice.canInstallLocalRecognition())return;
+ if(!confirm('Autorizar download do pacote de reconhecimento de fala em português, se disponível?'))return;
+ packageBusy=true;updateButtons();
+ try{const ok=await voice.installLocalRecognition();set('audioResult',ok?'Pacote confirmado. Faça um teste de fala.':'O navegador não confirmou a instalação.');renderVoices()}
+ catch(e){set('audioResult',e.message)}finally{packageBusy=false;updateButtons()}
+};
+
 function renderMemory(){
  $('agent').replaceChildren(...AGENTS.map(a=>new Option(a.label,a.id)));
  $('agent').value=memory.state.selectedAgent;
  const a=AGENTS.find(a=>a.id===$('agent').value);
- set('agentInfo',a?.description||'');
+ set('agentInfo',mode==='local'?'Perfis consultivos disponíveis somente com um motor de IA.':(a?.description||'')+' · Perfil consultivo; não executa ferramentas.');
  $('project').replaceChildren(...memory.state.projects.map(p=>new Option(p.name,p.id)));
  $('project').value=memory.state.activeProjectId;
- $('notes').replaceChildren(...memory.notes.map(n=>{const li=document.createElement('div');const content=document.createElement('span');content.textContent=n.text;const remove=document.createElement('button');remove.type='button';remove.textContent='Excluir';remove.disabled=!!turn?.active||memoryBusy;remove.onclick=()=>changeMemory(()=>memory.removeNote(n.id));li.append(content,remove);return li}));
- set('memoryStatus',memory.unlocked?'Cofre desbloqueado; alterações salvas localmente.':memory.existingVault?'Cofre bloqueado; dados novos apenas nesta sessão.':'Memória de sessão; ative o cofre para persistir.');
+ $('notes').replaceChildren(...memory.notes.map(n=>{const li=document.createElement('div');const content=document.createElement('span');content.textContent=n.text;const remove=document.createElement('button');remove.type='button';remove.textContent='Excluir';remove.onclick=()=>changeMemory(()=>memory.removeNote(n.id));li.append(content,remove);return li}));
+ set('memoryStatus',memory.unlocked?'Cofre desbloqueado; memória local criptografada ao salvar.':memory.existingVault?'Cofre bloqueado; dados novos apenas nesta sessão.':'Memória de sessão; ative o cofre para persistir.');
  updateButtons();
 }
-async function changeMemory(fn){if(turn.active||memoryBusy)return;memoryBusy=true;updateButtons();try{fn();await memory.save();renderMemory()}catch(e){showError(e)}finally{memoryBusy=false;updateButtons()}}
+async function changeMemory(fn){
+ if(blocked())return;memoryBusy=true;updateButtons();
+ try{fn();await memory.save();renderMemory()}catch(e){showError(e);set('memoryStatus','Alteração não confirmada em armazenamento: '+e.message)}
+ finally{memoryBusy=false;updateButtons()}
+}
 $('agent').onchange=()=>changeMemory(()=>memory.setAgent($('agent').value));
 $('project').onchange=()=>changeMemory(()=>{memory.selectProject($('project').value);$('reply').value='';$('transcript').value=''});
 $('addProject').onclick=()=>changeMemory(()=>{memory.addProject($('newProject').value);$('newProject').value='';$('reply').value='';$('transcript').value=''});
 $('addNote').onclick=()=>changeMemory(()=>{memory.addNote($('note').value);$('note').value=''});
-$('clear').onclick=()=>{if(confirm('Apagar o histórico deste projeto?'))changeMemory(()=>{memory.clearHistory();$('reply').value='';$('transcript').value=''})};
-$('unlock').onclick=async()=>{if(turn.active||memoryBusy)return;if(memory.existingVault&&!confirm('Abrir o cofre substituirá a memória temporária desta sessão. Continuar?'))return;memoryBusy=true;updateButtons();try{await memory.unlock($('passphrase').value);$('transcript').value='';$('reply').value='';renderMemory()}catch(e){showError(e)}finally{$('passphrase').value='';memoryBusy=false;updateButtons()}};
-$('lock').onclick=()=>{if(turn.active||memoryBusy)return;memory.lock();$('passphrase').value='';$('reply').value='';$('transcript').value='';$('note').value='';renderMemory()};
+$('clear').onclick=()=>{if(!blocked()&&confirm('Apagar o histórico deste projeto?'))changeMemory(()=>{memory.clearHistory();$('reply').value='';$('transcript').value=''})};
+$('unlock').onclick=async()=>{
+ if(blocked())return;
+ if(memory.existingVault&&!confirm('Abrir o cofre substituirá a memória temporária desta sessão. Continuar?'))return;
+ memoryBusy=true;updateButtons();
+ try{await memory.unlock($('passphrase').value);$('transcript').value='';$('reply').value='';renderMemory()}catch(e){showError(e)}
+ finally{$('passphrase').value='';memoryBusy=false;updateButtons()}
+};
+$('lock').onclick=()=>{
+ if(blocked())return;if(!memory.unlocked&&!confirm('Descartar a memória temporária desta sessão?'))return;
+ memory.lock();$('passphrase').value='';$('reply').value='';$('transcript').value='';$('note').value='';$('appleReturn').value='';renderMemory()
+};
+
 async function probe(){
+ if(changing||mode!=='web'||engine.ready)return;
  changing=true;updateButtons();
  try{models=await engine.probe();$('engine').replaceChildren(...models.map(m=>new Option(m.label+(m.estimatedMB?' · ~'+m.estimatedMB+' MB VRAM':''),m.id)));
   if(!models.length){$('engine').replaceChildren(new Option('Nenhum modelo compatível',''));set('engineInfo','Nenhum modelo compatível confirmado.');return}
   const last=get('approvedModel');if(models.some(m=>m.id===last))$('engine').value=last;
   set('engineInfo','Escolha um modelo. A estimativa indica memória de GPU, não tamanho de download. O primeiro download pode ser grande.');
- }catch(e){models=[];$('engine').replaceChildren(new Option('Nenhum modelo disponível',''));set('engineInfo',e.message);showError(e)}finally{changing=false;updateButtons()}
+ }catch(e){models=[];$('engine').replaceChildren(new Option('Nenhum modelo disponível',''));set('engineInfo',e.message);showError(e);set('progress','Sem GPU ou motor compatível? As Utilidades locais funcionam sem download.')}
+ finally{changing=false;updateButtons()}
 }
 async function load(auto=false){
- if(changing||engine.ready)return;
+ if(mode!=='web'||changing||engine.ready||blocked())return;
  const id=$('engine').value;if(!models.some(m=>m.id===id))return;
  if(auto&&(get('approvedModel')!==id||get('autoload')!=='yes'))return;
  let allowDownload=false;
  if(!auto){if(!confirm('Autorizar download dos arquivos deste modelo? Pode consumir bastante armazenamento e dados. Use Wi-Fi.'))return;allowDownload=true;put('approvedModel',id);put('autoload',$('autoload').checked?'yes':'no')}
- // On later visits only restore a cached model; never silently download again after eviction.
  changing=true;updateButtons();
- try{await engine.start(id,{allowDownload});status('idle','Modelo pronto: '+id);set('progress','Inicialização concluída.');}
+ try{await engine.start(id,{allowDownload});status('idle','Modelo pronto: '+id);set('progress','Inicialização concluída.')}
  catch(e){set('progress',e.message);showError(e)}
  finally{changing=false;updateButtons()}
 }
 $('load').onclick=()=>load(false);
 $('engine').onchange=()=>set('progress','Seleção alterada. Autorize o download para iniciar.');
-$('modelCancel').onclick=async()=>{turn.stop();try{await engine.unload();status('idle','Modelo descarregado.')}catch(e){showError(e)}finally{changing=false;updateButtons()}};
-$('refresh').onclick=()=>{if(!turn.active&&!engine.ready)probe();renderVoices();diagnose()};
-if($('installSpeech'))$('installSpeech').onclick=async()=>{if(!confirm('Autorizar download do pacote de reconhecimento de fala em português, se disponível?'))return;try{const ok=await voice.installLocalRecognition();set('audioResult',ok?'Pacote instalado. Faça um teste de fala.':'O navegador não confirmou a instalação.');renderVoices()}catch(e){set('audioResult',e.message)}};
-function diagnose(){const apple=/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);set('nativeStatus',apple?'Dispositivo Apple identificado; IA nativa não acessível pela web.':'IA nativa não verificada nesta versão web.');set('nativeDetails','WebGPU: '+(navigator.gpu?'API detectada (não equivale a GPU compatível)':'indisponível')+' · Versão 2.0.3');}
+$('modelCancel').onclick=async()=>{try{await engine.unload();status('idle','Modelo descarregado.')}catch(e){showError(e)}finally{updateButtons()}};
+$('refresh').onclick=()=>{if(mode==='web'&&!blocked())probe();renderVoices();diagnose()};
+function diagnose(){
+ set('nativeStatus',ios?'iOS identificado. Atalhos podem usar o modelo local se configurados; a web não verifica sua disponibilidade.':'iOS não identificado nesta sessão.');
+ set('nativeDetails','WebGPU: '+(navigator.gpu?'API detectada (compatibilidade não confirmada)':'indisponível')+' · Versão 2.0.4');
+}
 $('nativeRefresh').onclick=diagnose;
+async function changeMode(next,{persist=true}={}){
+ if(blocked()||changing||voice.speaking||voice.listening){$('engineMode').value=mode;return}
+ if(!['web','apple','local'].includes(next)||(next==='apple'&&!ios)){next='local'}
+ if(mode==='web'&&next!=='web'&&engine.ready)await engine.unload();
+ mode=next;$('engineMode').value=mode;if(persist)put('mode',mode);
+ hide('applePanel',mode!=='apple');hide('webPanel',mode!=='web');hide('localPanel',mode!=='local');
+ set('send',mode==='apple'?'Enviar ao Atalhos':'Enviar');
+ set('appleModeNotice',mode==='apple'?'Integração real via Atalhos, com retorno manual. Nenhuma execução nativa direta é verificada pelo navegador.':mode==='local'?'Comandos locais determinísticos, sem modelo de IA ou download.':'Motor local no navegador, dependente de GPU e arquivos do modelo.');
+ status('idle',mode==='apple'?'Modo Apple: configure o atalho TECNO LIGHT e envie uma pergunta.':mode==='local'?'Utilidades locais prontas. Digite /ajuda.':'Verificando motor web.');
+ renderMemory();updateButtons();
+ if(mode==='web'){await probe();if(mode==='web'&&$('autoload').checked&&get('approvedModel')===$('engine').value)await load(true);}
+}
+$('engineMode').onchange=()=>changeMode($('engineMode').value);
+const appleOption=$('engineMode')?.querySelector?.('option[value="apple"]');if(appleOption)appleOption.disabled=!ios;
 renderVoices();renderMemory();diagnose();updateButtons();
 registerPWA({onStatus:m=>set('installInfo',m)}).catch(()=>{});
-probe().then(()=>{if($('autoload').checked&&get('approvedModel')===$('engine').value)load(true)});
+const saved=get('mode');
+changeMode(['web','local'].includes(saved)||(saved==='apple'&&ios)?saved:ios?'apple':'web',{persist:false});

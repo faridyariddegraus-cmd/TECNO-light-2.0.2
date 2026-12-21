@@ -1,0 +1,48 @@
+name: Compilar código iOS (sem assinatura)
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-native.yml'
+  pull_request:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-native.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ios-native-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compile:
+    # Projeto público alocado apenas em runner padrão gratuito. Sem credenciais,
+    # upload de IPA, conta Apple, assinatura ou tentativa de distribuição.
+    if: github.event.repository.visibility == 'public'
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - name: Obter código
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+      - name: Verificar SDK
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+          SDK="$(xcrun --sdk iphonesimulator --show-sdk-version)"
+          echo "Simulator SDK: $SDK"
+          test "${SDK%%.*}" -ge 26
+      - name: Compilar app nativo para simulador
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/TecnoLight.xcodeproj -scheme TecnoLight \
+            -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/tecno-build" CODE_SIGNING_ALLOWED=NO build
+          test -d "$RUNNER_TEMP/tecno-build/Build/Products/Debug-iphonesimulator/TecnoLight.app"
+      - name: Confirmar descrições de permissões
+        run: |
+          INFO="$RUNNER_TEMP/tecno-build/Build/Products/Debug-iphonesimulator/TecnoLight.app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :NSMicrophoneUsageDescription' "$INFO"
+          /usr/libexec/PlistBuddy -c 'Print :NSSpeechRecognitionUsageDescription' "$INFO"

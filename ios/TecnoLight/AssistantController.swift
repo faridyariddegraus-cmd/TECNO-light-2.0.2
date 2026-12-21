@@ -4,35 +4,66 @@ import AVFoundation
 
 @MainActor
 final class AssistantController: ObservableObject {
-    @Published var selectedEngine = "apple"
-    @Published var selectedVoice = UserDefaults.standard.string(forKey: "tecno.voice") ?? ""
-    @Published var voiceRate = UserDefaults.standard.object(forKey: "tecno.rate") as? Float ?? AVSpeechUtteranceDefaultSpeechRate
-    @Published var response = ""
-    @Published var status = "Pronto"
-    @Published var lastUserText = ""
-    @Published var isProcessing = false
-    @Published var automaticListening = false
+    @Published private(set) var selectedAgent: AgentProfile = .maestrus
+    @Published private(set) var selectedVoice = UserDefaults.standard.string(forKey: "tecno.voice") ?? ""
+    @Published private(set) var voiceRate: Float = {
+        let value = UserDefaults.standard.object(forKey: "tecno.rate") as? Float ?? AVSpeechUtteranceDefaultSpeechRate
+        return min(max(value, 0.4), 0.6)
+    }()
+    @Published private(set) var response = ""
+    @Published private(set) var status = "Verificando modelo local"
+    @Published private(set) var modelStatus = ModelStatus(available: false, message: "Ainda não verificado")
+    @Published private(set) var modelTestPassed = false
+    @Published private(set) var lastUserText = ""
+    @Published private(set) var isProcessing = false
+    @Published private(set) var automaticListening = false
+    @Published var speakAnswers = true
 
     let voice = VoiceServices()
     private let apple = AppleModelEngine()
     private var generation: Task<Void, Never>?
     private var turnID = 0
+    private var transcriptOnly = false
 
     init() {
-        voice.onFinalTranscript = { [weak self] text in self?.submit(text) }
+        voice.onFinalTranscript = { [weak self] text in
+            guard let self else { return }
+            self.lastUserText = text
+            if self.transcriptOnly {
+                self.status = "Transcrição local concluída"
+                self.transcriptOnly = false
+            } else {
+                self.submit(text, continueConversation: self.automaticListening)
+            }
+        }
         voice.onSpeechFinished = { [weak self] in
-            guard let self, self.automaticListening else { return }
-            Task { await self.startListening() }
+            guard let self else { return }
+            self.status = "Fala concluída"
+            if self.automaticListening {
+                Task { await self.startListening(transcriptionOnly: false, continuous: true) }
+            }
+        }
+        voice.onFailure = { [weak self] message in
+            self?.automaticListening = false
+            self?.status = message
+        }
+        refreshAvailability()
+    }
+
+    func refreshAvailability() {
+        modelStatus = apple.availability()
+        if !modelStatus.available { modelTestPassed = false }
+        voice.refreshVoices()
+        if !isProcessing && !voice.isListening && !voice.isSpeaking && !voice.isStarting {
+            status = modelStatus.available ? "Modelo local detectado" : "Motor local indisponível"
         }
     }
 
-    var engines: [(id: String, name: String, available: Bool, reason: String)] {
-        let availability = apple.availability()
-        return [
-            ("apple", "Apple Intelligence (local)", availability.0, availability.1),
-            ("embedded", "Modelo local adicional", false, "Nenhum modelo adicional instalado"),
-            ("external", "APIs externas", false, "Desativadas nesta versão")
-        ]
+    func setAgent(_ profile: AgentProfile) {
+        guard !isProcessing, !voice.isListening, !voice.isStarting, !voice.isSpeaking else { return }
+        selectedAgent = profile
+        apple.resetConversation()
+        status = "Perfil \(profile.rawValue) ativo; contexto anterior reiniciado"
     }
 
     func setVoice(_ identifier: String) {
@@ -41,88 +72,131 @@ final class AssistantController: ObservableObject {
     }
 
     func setRate(_ value: Float) {
-        voiceRate = value
-        UserDefaults.standard.set(value, forKey: "tecno.rate")
+        voiceRate = min(max(value, 0.4), 0.6)
+        UserDefaults.standard.set(voiceRate, forKey: "tecno.rate")
     }
 
-    func startConversation() async {
-        automaticListening = true
-        await startListening()
-        if !voice.isListening { automaticListening = false }
-    }
-
-    func startListening() async {
-        guard !isProcessing else { return }
-        status = "Ouvindo"
-        await voice.startListening()
-        if !voice.isListening { status = voice.errorMessage ?? "Microfone indisponível" }
-    }
-
-    // Interrupção por botão: cancela resposta e reabre a escuta.
-    // Não promete barge-in acústico simultâneo, que requer AEC/VAD próprios.
-    func interruptAndListen() async {
+    func startListening(transcriptionOnly: Bool, continuous: Bool = false) async {
+        guard !isProcessing, !voice.isListening, !voice.isStarting else { return }
+        transcriptOnly = transcriptionOnly
+        automaticListening = continuous && !transcriptionOnly && speakAnswers
+        if !transcriptionOnly {
+            refreshAvailability()
+            guard modelStatus.available else {
+                automaticListening = false
+                status = "Motor local indisponível; use Transcrever para testar a voz."
+                return
+            }
+        }
         turnID += 1
-        generation?.cancel()
-        generation = nil
-        isProcessing = false
-        voice.stopSpeaking()
-        automaticListening = true
-        await startListening()
+        let expected = turnID
+        status = "Preparando microfone local"
+        await voice.startListening()
+        guard expected == turnID else { return }
+        if voice.isListening {
+            status = "Ouvindo (local)"
+        } else {
+            automaticListening = false
+            status = voice.errorMessage ?? "Microfone não iniciado"
+        }
     }
 
-    func submit(_ text: String) {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+    func previewVoice(_ text: String = "Olá. Sou o TECNO LIGHT. Este é um teste de voz do sistema.") {
         guard !isProcessing else { return }
+        automaticListening = false
+        turnID += 1
+        status = "Testando voz do sistema"
+        _ = voice.speak(text, voiceIdentifier: selectedVoice.isEmpty ? nil : selectedVoice, rate: voiceRate)
+    }
+
+    func submit(_ raw: String, continueConversation: Bool = false) {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { status = "Digite ou transcreva uma mensagem."; return }
+        guard generation == nil else { status = "Aguarde a conclusão da solicitação."; return }
+        automaticListening = continueConversation && speakAnswers
         lastUserText = text
         voice.stopListening()
         voice.stopSpeaking()
-        isProcessing = true
-        status = "Pensando"
+        refreshAvailability()
+        guard modelStatus.available else {
+            automaticListening = false
+            status = modelStatus.message
+            return
+        }
+        let profile = selectedAgent
+        launchRequest(prompt: text, profile: profile, isTest: false)
+    }
+
+    func testModel() {
+        guard generation == nil else { return }
+        automaticListening = false
+        voice.stopListening()
+        voice.stopSpeaking()
+        apple.resetConversation()
+        refreshAvailability()
+        modelTestPassed = false
+        guard modelStatus.available else { status = modelStatus.message; return }
+        launchRequest(prompt: "Responda em português com a palavra pronto.", profile: .maestrus, isTest: true)
+    }
+
+    private func launchRequest(prompt: String, profile: AgentProfile, isTest: Bool) {
         turnID += 1
         let currentTurn = turnID
-        generation = Task {
+        isProcessing = true
+        response = ""
+        status = isTest ? "Testando IA local..." : "Processando com \(profile.rawValue)..."
+        generation = Task { [weak self] in
+            guard let self else { return }
             defer {
-                if currentTurn == turnID {
-                    isProcessing = false
-                    generation = nil
+                // Keep the slot reserved until the actual call returns, even after stop().
+                self.isProcessing = false
+                self.generation = nil
+                if currentTurn != self.turnID {
+                    self.apple.resetConversation()
+                    self.status = "Interrompido"
                 }
-            }
-            guard selectedEngine == "apple", apple.availability().0 else {
-                status = "Motor selecionado indisponível"
-                automaticListening = false
-                return
             }
             do {
-                let answer = try await apple.respond(to: text)
-                guard !Task.isCancelled, currentTurn == turnID else { return }
-                response = answer
-                status = "Respondendo"
-                voice.speak(answer, voiceIdentifier: selectedVoice.isEmpty ? nil : selectedVoice, rate: voiceRate)
-            } catch {
-                if !Task.isCancelled, currentTurn == turnID {
-                    status = "Erro: \(error.localizedDescription)"
-                    automaticListening = false
+                let answer = try await self.apple.respond(to: prompt, profile: profile)
+                guard !Task.isCancelled, currentTurn == self.turnID else { return }
+                self.response = answer
+                self.modelTestPassed = true
+                if isTest {
+                    self.apple.resetConversation()
+                    self.status = "Autoteste local gerou uma resposta real"
+                } else if self.speakAnswers {
+                    self.status = "Falando"
+                    if !self.voice.speak(answer, voiceIdentifier: self.selectedVoice.isEmpty ? nil : self.selectedVoice, rate: self.voiceRate) {
+                        self.automaticListening = false
+                        self.status = self.voice.errorMessage ?? "Resposta em texto; voz indisponível"
+                    }
+                } else {
+                    self.status = "Resposta pronta"
                 }
+            } catch {
+                guard !Task.isCancelled, currentTurn == self.turnID else { return }
+                self.automaticListening = false
+                self.status = "Geração local: " + error.localizedDescription
             }
         }
     }
 
     func stop() {
         automaticListening = false
+        transcriptOnly = false
         turnID += 1
         generation?.cancel()
-        generation = nil
-        isProcessing = false
         voice.stopListening()
         voice.stopSpeaking()
-        status = "Interrompido"
+        status = generation == nil ? "Interrompido" : "Cancelando; aguarde o motor encerrar..."
     }
 
     func reset() {
         stop()
-        apple.resetConversation()
+        if generation == nil { apple.resetConversation() }
         response = ""
         lastUserText = ""
-        status = "Conversa reiniciada"
+        voice.clearTranscript()
+        if generation == nil { status = "Conversa de sessão reiniciada" }
     }
 }

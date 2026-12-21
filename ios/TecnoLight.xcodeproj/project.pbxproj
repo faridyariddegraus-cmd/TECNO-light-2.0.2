@@ -1,0 +1,128 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ classes = {};
+ objectVersion = 56;
+ objects = {
+/* Begin PBXBuildFile section */
+    A10000000000000000000001 = {isa = PBXBuildFile; fileRef = A20000000000000000000001; };
+    A10000000000000000000002 = {isa = PBXBuildFile; fileRef = A20000000000000000000002; };
+    A10000000000000000000003 = {isa = PBXBuildFile; fileRef = A20000000000000000000003; };
+    A10000000000000000000004 = {isa = PBXBuildFile; fileRef = A20000000000000000000004; };
+    A10000000000000000000005 = {isa = PBXBuildFile; fileRef = A20000000000000000000005; };
+/* End PBXBuildFile section */
+/* Begin PBXFileReference section */
+    A20000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TecnoLightApp.swift; sourceTree = "<group>"; };
+    A20000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+    A20000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleModelEngine.swift; sourceTree = "<group>"; };
+    A20000000000000000000004 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceServices.swift; sourceTree = "<group>"; };
+    A20000000000000000000005 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantController.swift; sourceTree = "<group>"; };
+    A20000000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TecnoLight.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+/* Begin PBXFrameworksBuildPhase section */
+    A30000000000000000000001 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXFrameworksBuildPhase section */
+/* Begin PBXGroup section */
+    A40000000000000000000001 = {isa = PBXGroup; children = (A40000000000000000000002, A40000000000000000000003); sourceTree = "<group>"; };
+    A40000000000000000000002 = {
+     isa = PBXGroup; path = TecnoLight; sourceTree = "<group>";
+     children = (A20000000000000000000001,A20000000000000000000002,A20000000000000000000003,A20000000000000000000004,A20000000000000000000005);
+    };
+    A40000000000000000000003 = {isa = PBXGroup; children = (A20000000000000000000006); name = Products; sourceTree = "<group>"; };
+/* End PBXGroup section */
+/* Begin PBXNativeTarget section */
+    A50000000000000000000001 = {
+      isa = PBXNativeTarget;
+      buildConfigurationList = A90000000000000000000002;
+      buildPhases = (A60000000000000000000001, A30000000000000000000001, A60000000000000000000002);
+      buildRules = ();
+      dependencies = ();
+      name = TecnoLight;
+      productName = TecnoLight;
+      productReference = A20000000000000000000006;
+      productType = "com.apple.product-type.application";
+    };
+/* End PBXNativeTarget section */
+/* Begin PBXProject section */
+    A70000000000000000000001 = {
+      isa = PBXProject;
+      attributes = { BuildIndependentTargetsInParallel = YES; LastSwiftUpdateCheck = 2600; LastUpgradeCheck = 2600; };
+      buildConfigurationList = A90000000000000000000001;
+      compatibilityVersion = "Xcode 14.0";
+      developmentRegion = "pt-BR";
+      hasScannedForEncodings = 0;
+      knownRegions = ("pt-BR", en, Base);
+      mainGroup = A40000000000000000000001;
+      productRefGroup = A40000000000000000000003;
+      projectDirPath = "";
+      projectRoot = "";
+      targets = (A50000000000000000000001);
+    };
+/* End PBXProject section */
+/* Begin PBXSourcesBuildPhase section */
+    A60000000000000000000001 = {
+      isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0;
+      files = (A10000000000000000000001,A10000000000000000000002,A10000000000000000000003,A10000000000000000000004,A10000000000000000000005);
+    };
+/* End PBXSourcesBuildPhase section */
+/* Begin PBXResourcesBuildPhase section */
+    A60000000000000000000002 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXResourcesBuildPhase section */
+/* Begin XCBuildConfiguration section */
+    A80000000000000000000001 = {
+      isa = XCBuildConfiguration; name = Debug;
+      buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 26.0; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; DEBUG_INFORMATION_FORMAT = dwarf; };
+    };
+    A80000000000000000000002 = {
+      isa = XCBuildConfiguration; name = Release;
+      buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 26.0; SWIFT_VERSION = 5.0; SWIFT_COMPILATION_MODE = wholemodule; };
+    };
+    A80000000000000000000003 = {
+      isa = XCBuildConfiguration; name = Debug;
+      buildSettings = {
+       CODE_SIGN_STYLE = Automatic;
+       CURRENT_PROJECT_VERSION = 1;
+       GENERATE_INFOPLIST_FILE = YES;
+       INFOPLIST_KEY_CFBundleDisplayName = "TECNO LIGHT";
+       INFOPLIST_KEY_NSMicrophoneUsageDescription = "TECNO precisa do microfone para transcrever sua fala quando você autorizar.";
+       INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "TECNO usa reconhecimento de fala local para transcrever o que você disser.";
+       INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+       INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+       MARKETING_VERSION = 2.0.4;
+       PRODUCT_BUNDLE_IDENTIFIER = com.tecnolight.native;
+       PRODUCT_NAME = "$(TARGET_NAME)";
+       SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+       TARGETED_DEVICE_FAMILY = "1,2";
+       SWIFT_STRICT_CONCURRENCY = minimal;
+       ENABLE_PREVIEWS = YES;
+       LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
+      };
+    };
+    A80000000000000000000004 = {
+      isa = XCBuildConfiguration; name = Release;
+      buildSettings = {
+       CODE_SIGN_STYLE = Automatic;
+       CURRENT_PROJECT_VERSION = 1;
+       GENERATE_INFOPLIST_FILE = YES;
+       INFOPLIST_KEY_CFBundleDisplayName = "TECNO LIGHT";
+       INFOPLIST_KEY_NSMicrophoneUsageDescription = "TECNO precisa do microfone para transcrever sua fala quando você autorizar.";
+       INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "TECNO usa reconhecimento de fala local para transcrever o que você disser.";
+       INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+       INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+       MARKETING_VERSION = 2.0.4;
+       PRODUCT_BUNDLE_IDENTIFIER = com.tecnolight.native;
+       PRODUCT_NAME = "$(TARGET_NAME)";
+       SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+       TARGETED_DEVICE_FAMILY = "1,2";
+       SWIFT_STRICT_CONCURRENCY = minimal;
+       LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
+      };
+    };
+/* End XCBuildConfiguration section */
+/* Begin XCConfigurationList section */
+    A90000000000000000000001 = {isa = XCConfigurationList; buildConfigurations = (A80000000000000000000001,A80000000000000000000002); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+    A90000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (A80000000000000000000003,A80000000000000000000004); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+/* End XCConfigurationList section */
+ };
+ rootObject = A70000000000000000000001;
+}

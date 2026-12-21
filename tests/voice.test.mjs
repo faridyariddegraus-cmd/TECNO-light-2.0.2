@@ -97,7 +97,7 @@ test('synthesis is independent of model and uses local verified Portuguese voice
   utterance.onstart();
   utterance.onend();
   await p;
-  assert.deepEqual(statuses, ['Falando']);
+  assert.deepEqual(statuses, ['Preparando reprodução','Falando','Pronto']);
   await assert.rejects(voice.speak('Não remoto', {voiceURI: 'remote'}), {code: 'voice-unavailable'});
   const remote = voice.speak('Com autorização', {voiceURI: 'remote', allowNetwork: true});
   assert.equal(utterances.at(-1).voice.voiceURI, 'remote');
@@ -148,4 +148,17 @@ test('unsupported browser rejects without starting or pretending to speak', asyn
   const voice = new Voice({env: {}});
   await assert.rejects(voice.listen(), {code: 'unsupported'});
   await assert.rejects(voice.speak('Teste'), {code: 'unsupported'});
+});
+
+test('voice operation lifecycle announces start and cancellation for button state', async () => {
+  const {env}=mock();const state=[];
+  const voice=new Voice({env,onStatus:()=>state.push([voice.listening,voice.speaking])});
+  const p=voice.listen();assert.equal(voice.listening,true);voice.stop();await assert.rejects(p,{name:'AbortError'});
+  assert.deepEqual(state,[[true,false],[true,false],[false,false]]);
+  const q=voice.speak('Teste');assert.equal(voice.speaking,true);voice.stop();await assert.rejects(q,{name:'AbortError'});
+  assert.deepEqual(state.slice(-2),[[false,true],[false,false]]);
+});
+test('language package button capability tracks actual install API',()=>{
+  const {env}=mock();const voice=new Voice({env});assert.equal(voice.canInstallLocalRecognition(),true);
+  env.SpeechRecognition.install=undefined;assert.equal(voice.canInstallLocalRecognition(),false);
 });

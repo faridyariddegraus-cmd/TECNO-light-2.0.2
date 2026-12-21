@@ -1,83 +1,186 @@
 import SwiftUI
 import AVFoundation
+import UIKit
 
+@MainActor
 struct ContentView: View {
-    @EnvironmentObject private var assistant: AssistantController
+    @ObservedObject var assistant: AssistantController
+    @ObservedObject var voice: VoiceServices
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var typedText = ""
+    @State private var animate = false
+
+    private var operationActive: Bool {
+        assistant.isProcessing || voice.isListening || voice.isSpeaking || voice.isStarting
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 22) {
-                    Circle()
-                        .fill(RadialGradient(colors: [.cyan.opacity(0.9), .blue.opacity(0.7), .black], center: .topLeading, startRadius: 5, endRadius: 120))
-                        .frame(width: 160, height: 160)
-                        .shadow(color: .cyan.opacity(0.5), radius: assistant.voice.isListening ? 32 : 16)
-                        .scaleEffect(assistant.voice.isListening ? 1.06 : 1)
-                        .animation(.easeInOut(duration: 0.7), value: assistant.voice.isListening)
-                        .accessibilityLabel("Orbe de status do TECNO")
-                    Text(assistant.status).font(.headline)
-                    VStack(alignment: .leading) {
-                        Text("Motor de inteligência").font(.headline)
-                        Picker("Motor de IA", selection: $assistant.selectedEngine) {
-                            ForEach(assistant.engines, id: \.id) { engine in
-                                Text(engine.name + (engine.available ? "" : " (indisponível)"))
-                                    .tag(engine.id)
-                                    .disabled(!engine.available)
-                            }
+                VStack(spacing: 20) {
+                    orb
+                    Text(assistant.status)
+                        .font(.subheadline.weight(.semibold))
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.cyan)
+                        .accessibilityLabel("Estado: " + assistant.status)
+
+                    HStack {
+                        Button("Conversar", systemImage: "mic.fill") {
+                            Task { await assistant.startListening(transcriptionOnly: false, continuous: true) }
                         }
-                        .pickerStyle(.menu)
-                        ForEach(assistant.engines, id: \.id) { engine in
-                            Text("\(engine.name): \(engine.reason)").font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    VStack(alignment: .leading) {
-                        Text("Voz do TECNO").font(.headline)
-                        Picker("Voz", selection: Binding(get: { assistant.selectedVoice }, set: { assistant.setVoice($0) })) {
-                            Text("Padrão do sistema").tag("")
-                            ForEach(assistant.voice.availableVoices, id: \.identifier) { voice in
-                                Text("\(voice.name) — \(voice.language)").tag(voice.identifier)
-                            }
-                        }
-                        Slider(value: Binding(get: { Double(assistant.voiceRate) }, set: { assistant.setRate(Float($0)) }), in: 0.4...0.6)
-                        Button("Ouvir amostra") {
-                            assistant.voice.speak("Olá. Sou o TECNO LIGHT. Como posso ajudar?", voiceIdentifier: assistant.selectedVoice.isEmpty ? nil : assistant.selectedVoice, rate: assistant.voiceRate)
-                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(operationActive || !assistant.modelStatus.available)
+                        Button("Parar", systemImage: "stop.fill") { assistant.stop() }
+                            .buttonStyle(.bordered)
+                            .disabled(!operationActive)
                     }
                     HStack {
-                        Button("Iniciar conversa contínua") { Task { await assistant.startConversation() } }
-                            .buttonStyle(.borderedProminent)
-                        Button("Concluir fala") { assistant.voice.finishTurn() }
-                            .buttonStyle(.bordered)
-                        Button("Parar") { assistant.stop() }
-                            .buttonStyle(.bordered)
-                    }
-                    Button("Interromper resposta e falar") { Task { await assistant.interruptAndListen() } }
-                        .buttonStyle(.borderedProminent)
-                    Text(assistant.automaticListening ? "Modo contínuo ativo: a escuta reinicia depois da resposta falada." : "Modo contínuo desligado.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    TextField("Ou digite uma mensagem", text: $typedText)
-                        .textFieldStyle(.roundedBorder)
-                        .onSubmit {
-                            assistant.submit(typedText)
-                            typedText = ""
+                        Button("Transcrever", systemImage: "waveform") {
+                            Task { await assistant.startListening(transcriptionOnly: true) }
                         }
-                    if !assistant.voice.transcript.isEmpty {
-                        Text("Você: \(assistant.voice.transcript)").frame(maxWidth: .infinity, alignment: .leading)
+                        .disabled(operationActive)
+                        Button("Concluir fala") { voice.finishTurn() }
+                            .disabled(!voice.isListening)
                     }
-                    if !assistant.response.isEmpty {
-                        Text("TECNO: \(assistant.response)").frame(maxWidth: .infinity, alignment: .leading)
+                    .buttonStyle(.bordered)
+                    Text("Transcrever e testar a voz independem da IA. Conversar reabre a escuta após a resposta falada.")
+                        .font(.caption).foregroundStyle(.secondary)
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Mensagem").font(.headline)
+                        TextField("Digite uma mensagem", text: $typedText, axis: .vertical)
+                            .textFieldStyle(.roundedBorder)
+                            .lineLimit(2...5)
+                        Button("Enviar mensagem", systemImage: "arrow.up.circle") {
+                            assistant.submit(typedText)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(assistant.isProcessing || typedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !assistant.modelStatus.available)
+                        if !voice.transcript.isEmpty {
+                            Text("Transcrição ao vivo").font(.caption.bold())
+                            Text(voice.transcript).textSelection(.enabled)
+                            Button("Usar transcrição na mensagem") { typedText = voice.transcript }
+                                .disabled(voice.isListening)
+                        }
+                        if !assistant.lastUserText.isEmpty {
+                            Text("Última entrada").font(.caption.bold())
+                            Text(assistant.lastUserText).textSelection(.enabled)
+                        }
+                        if !assistant.response.isEmpty {
+                            Text("TECNO").font(.headline).foregroundStyle(.cyan)
+                            Text(assistant.response).textSelection(.enabled)
+                            HStack {
+                                Button("Ouvir novamente", systemImage: "speaker.wave.2") {
+                                    assistant.previewVoice(assistant.response)
+                                }
+                                .disabled(operationActive)
+                                Button("Copiar", systemImage: "doc.on.doc") {
+                                    UIPasteboard.general.string = assistant.response
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                        }
                     }
-                    if let error = assistant.voice.errorMessage {
-                        Text(error).foregroundStyle(.orange)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+                    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16))
+
+                    DisclosureGroup("Inteligência e agentes") {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Apple Foundation Models · local").font(.headline)
+                            Text(assistant.modelStatus.message).font(.subheadline)
+                            if assistant.modelTestPassed {
+                                Label("Geração local confirmada nesta sessão", systemImage: "checkmark.circle.fill")
+                                    .foregroundStyle(.green)
+                            }
+                            Button("Verificar disponibilidade") { assistant.refreshAvailability() }
+                                .disabled(operationActive)
+                            Button("Autoteste da IA") { assistant.testModel() }
+                                .disabled(operationActive || !assistant.modelStatus.available)
+                            Picker("Perfil consultivo", selection: Binding(get: { assistant.selectedAgent }, set: { assistant.setAgent($0) })) {
+                                ForEach(AgentProfile.allCases) { agent in
+                                    Text(agent.rawValue).tag(agent)
+                                }
+                            }
+                            .disabled(operationActive)
+                            Text(assistant.selectedAgent.role)
+                            Text("Os perfis compartilham o modelo Apple. Não executam ferramentas nem ações externas; mudar de perfil reinicia o contexto.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.bordered)
                     }
-                    Button("Nova conversa") { assistant.reset() }
+                    .padding()
+                    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16))
+
+                    DisclosureGroup("Voz e diagnóstico") {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Picker("Voz em português", selection: Binding(get: { assistant.selectedVoice }, set: { assistant.setVoice($0) })) {
+                                Text("Automática").tag("")
+                                ForEach(voice.availableVoices, id: \.identifier) { voice in
+                                    Text("\(voice.name) — \(voice.language)").tag(voice.identifier)
+                                }
+                            }
+                            .disabled(operationActive)
+                            Slider(value: Binding(get: { Double(assistant.voiceRate) }, set: { assistant.setRate(Float($0)) }), in: 0.4...0.6) {
+                                Text("Velocidade da fala")
+                            }
+                            .disabled(operationActive)
+                            Toggle("Falar respostas", isOn: $assistant.speakAnswers)
+                                .disabled(operationActive)
+                            Button("Ouvir amostra") { assistant.previewVoice() }
+                                .disabled(operationActive)
+                            Button("Atualizar vozes") { voice.refreshVoices() }
+                                .disabled(operationActive)
+                            Text("Vozes em português detectadas: \(voice.availableVoices.count)")
+                            Text("Reconhecimento local: \(voice.localRecognitionAvailable ? "detectado" : "indisponível ou não confirmado")")
+                            if let error = voice.errorMessage { Text(error).foregroundStyle(.orange) }
+                            Text("Reconhecimento exclusivamente local. A síntese usa vozes do sistema instaladas; valide o som e o modo avião no aparelho.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    .padding()
+                    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16))
+
+                    Button("Nova conversa", role: .destructive) {
+                        assistant.reset()
+                        typedText = ""
+                    }
+                    .buttonStyle(.bordered)
+                    Text("Contexto de sessão, sem histórico durável, sincronização ou acesso a aplicativos externos.")
+                        .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
                 .padding()
+                .frame(maxWidth: 650)
+                .frame(maxWidth: .infinity)
             }
-            .navigationTitle("TECNO LIGHT 2.0.2")
+            .background(Color(red: 0.025, green: 0.08, blue: 0.12))
+            .navigationTitle("TECNO LIGHT · iOS")
         }
         .preferredColorScheme(.dark)
+        .tint(.cyan)
+        .onAppear { assistant.refreshAvailability(); animate = true }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { assistant.refreshAvailability() }
+            else if phase == .background { assistant.stop() }
+        }
+    }
+
+    private var orb: some View {
+        ZStack {
+            Circle().stroke(.cyan.opacity(0.2), lineWidth: 1).frame(width: 190, height: 190)
+            Circle().stroke(.cyan.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [6, 10]))
+                .frame(width: 172, height: 172)
+                .rotationEffect(.degrees(animate && operationActive && !reduceMotion ? 360 : 0))
+                .animation(operationActive && !reduceMotion ? .linear(duration: 12).repeatForever(autoreverses: false) : .default, value: operationActive)
+            Circle().fill(RadialGradient(colors: [.white, .cyan, Color(red: 0.03, green: 0.27, blue: 0.39)], center: .topLeading, startRadius: 2, endRadius: 145))
+                .frame(width: 142, height: 142)
+                .shadow(color: .cyan.opacity(operationActive ? 0.75 : 0.35), radius: operationActive ? 28 : 12)
+                .scaleEffect(operationActive && !reduceMotion ? 1.07 : 1)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.6), value: operationActive)
+        }
+        .accessibilityHidden(true)
     }
 }

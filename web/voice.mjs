@@ -96,9 +96,14 @@ export class Voice {
   }
 
   // Call only after explicit user approval to download a language pack.
+  canInstallLocalRecognition() {
+    const Recognition = this.recognitionCtor;
+    return this.diagnostics().localRecognition && typeof Recognition?.install === 'function';
+  }
+
   async installLocalRecognition() {
     const Recognition = this.recognitionCtor;
-    if (!this.diagnostics().localRecognition || typeof Recognition?.install !== 'function') {
+    if (!this.canInstallLocalRecognition()) {
       throw new VoiceError('Instalação de idioma não suportada neste navegador.', 'unsupported');
     }
     return !!(await Recognition.install({langs: [PT], processLocally: true}));
@@ -130,6 +135,7 @@ export class Voice {
         else op.synth.cancel();
       } catch { /* the operation has already ended */ }
     }
+    this._status(error ? error.message : 'Pronto');
     if (error) op.reject(error);
     else op.resolve(value);
   }
@@ -177,6 +183,7 @@ export class Voice {
         'onstart', 'onresult', 'onerror', 'onend'
       ], final: '', finishing: false};
       this.operation = op;
+      this._status('Preparando microfone');
       target.onstart = () => {
         if (this.operation !== op) return;
         this._clear(op, 'start');
@@ -240,6 +247,7 @@ export class Voice {
         'onstart', 'onerror', 'onend'
       ]};
       this.operation = op;
+      this._status('Preparando reprodução');
       target.onstart = () => {
         if (this.operation !== op) return;
         this._clear(op, 'start');
