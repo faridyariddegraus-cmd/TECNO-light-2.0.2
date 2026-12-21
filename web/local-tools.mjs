@@ -9,6 +9,8 @@ const HELP = [
   '/notas — consultar as notas do projeto ativo',
   '/nota texto — criar uma nota no projeto ativo',
   '/projeto nome — criar e ativar um projeto',
+  'Defina frase de ativação scouting mode — associa uma frase ao projeto ativo.',
+  'Defina estilo de projeto respostas breves — personaliza o tom do projeto.',
   '/estado — informar projeto e modo de memória',
   '/ajuda — consultar os comandos',
   'Você também pode dizer: que horas são, anote comprar material, crie projeto Estudos, ative projeto Estudos.'
@@ -41,6 +43,8 @@ function noteList(memory) {
 export function localCommand(input) {
  if(typeof input!=='string'||!input.trim())return null;
  const raw=input.trim(),cmd=normalized(raw).replace(/^tecno[, ]+/, '');
+ const config=raw.match(/^(?:tecno[, ]+)?(?:defina|configure) (frase de ativa[çc][ãa]o|estilo de projeto)(?:\s+|:\s*)([\s\S]+)$/i);
+ if(config)return {action:normalized(config[1]).startsWith('frase')?'activation':'style',content:config[2].trim().replace(/[.!?]+$/,'')};
  const slash=raw.match(/^\/(nota|projeto)(?:\s+([\s\S]+))?$/i);
  if(slash)return {action:slash[1].toLowerCase(),content:(slash[2]||'').trim()};
  const voice=raw.match(/^(?:tecno[, ]+)?(anote|crie (?:um )?projeto|ative (?:o )?projeto|selecione (?:o )?projeto)(?:\s+|:\s*)([\s\S]+)$/i);
@@ -61,6 +65,12 @@ export function localReply(input,memory,{now=()=>new Date(),timeZone}={}) {
   const mutation=localCommand(raw);
   if(mutation&&mutation.action!=='read'){
     const {action,content}=mutation;
+    if(action==='activation'||action==='style'){
+      try{
+       if(action==='activation'){if(content.length>80)throw Error('A frase deve ter até 80 caracteres.');memory.setActivation(content);return 'Frase de ativação configurada para '+memory.currentProject.name+'.';}
+       if(content.length>300)throw Error('O estilo deve ter até 300 caracteres.');memory.setProjectStyle(content);return 'Estilo configurado para '+memory.currentProject.name+'.';
+      }catch(e){return 'Não foi possível configurar: '+e.message;}
+    }
     if(action==='select'){
       const project=memory.state.projects.find(p=>normalized(p.name)===normalized(content));
       if(!project)return 'Projeto não encontrado. Diga listar projetos.';
@@ -81,6 +91,8 @@ export function localReply(input,memory,{now=()=>new Date(),timeZone}={}) {
       return 'Não foi possível concluir: '+(error?.message||'erro local.');
     }
   }
+  const activation=memory.matchActivation?.(raw);
+  if(activation){memory.selectProject(activation);return 'Projeto '+memory.currentProject.name+' ativado pela frase configurada.';}
   switch(cmd){
     case '/ajuda':case 'ajuda':case 'comandos':case 'o que voce pode fazer':return HELP;
     case '/hora':case 'hora':case 'horario':case 'que horas sao':case 'qual a hora':case 'que hora e':

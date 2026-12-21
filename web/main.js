@@ -1,13 +1,13 @@
-import {HybridEngine as ModelEngine} from './hybrid-engine.mjs?v=2.0.9';
-import {Voice} from './voice.mjs?v=2.0.9';
-import {OrionVoice,ORION_URI} from './orion.mjs?v=2.0.9';
-import {Memory, AGENTS, buildMessages} from './memory.mjs?v=2.0.9';
-import {TurnController} from './turn.mjs?v=2.0.9';
-import {AppleShortcutBridge,isIOS,SHORTCUT_CREATE_URL,SHORTCUT_SETUP_PROMPT} from './apple-shortcut.mjs?v=2.0.9';
-import {MaestrusLight} from './maestrus.mjs?v=2.0.9';
+import {HybridEngine as ModelEngine} from './hybrid-engine.mjs?v=2.1.0-dev.1';
+import {Voice} from './voice.mjs?v=2.1.0-dev.1';
+import {OrionVoice,ORION_URI} from './orion.mjs?v=2.1.0-dev.1';
+import {Memory, AGENTS, buildMessages} from './memory.mjs?v=2.1.0-dev.1';
+import {TurnController} from './turn.mjs?v=2.1.0-dev.1';
+import {AppleShortcutBridge,isIOS,SHORTCUT_CREATE_URL,SHORTCUT_SETUP_PROMPT} from './apple-shortcut.mjs?v=2.1.0-dev.1';
+import {MaestrusLight} from './maestrus.mjs?v=2.1.0-dev.1';
 import {registerPWA} from './pwa.mjs';
-import {createRecovery,initialMobileMode} from './recovery.mjs?v=2.0.9';
-import {EssentialVoice,ESSENTIAL_URI,setAudioSession} from './essential-voice.mjs?v=2.0.9';
+import {createRecovery,initialMobileMode} from './recovery.mjs?v=2.1.0-dev.1';
+import {EssentialVoice,ESSENTIAL_URI,setAudioSession} from './essential-voice.mjs?v=2.1.0-dev.1';
 
 const $=id=>document.getElementById(id);
 const get=key=>{try{return localStorage.getItem('tecno.203.'+key)}catch{return null}};
@@ -37,18 +37,17 @@ function clearGeneratedAudio(){
  if(generatedURL){try{URL.revokeObjectURL(generatedURL)}catch{}generatedURL=null;}
  mediaPlaying=false;
 }
-const essential=new EssentialVoice({
- onStatus:message=>{set('voiceStatus',message);queueMicrotask(updateButtons)},
- onAudio:wav=>{
+function exposeWav(wav){
   clearGeneratedAudio();
   if($('localAudio')&&URL.createObjectURL){
    generatedURL=URL.createObjectURL(wav);$('localAudio').src=generatedURL;$('localAudio').hidden=false;
   }
- }
-});
-let preferredVoice=firstMobileVisit&&essential.supported?ESSENTIAL_URI:get('voice')??(ios&&essential.supported?ESSENTIAL_URI:'');
-if(firstMobileVisit&&essential.supported)put('voice',ESSENTIAL_URI);
-const orion=new OrionVoice({onStatus:message=>{set('orionStatus',message);queueMicrotask(updateButtons)}});
+}
+const essential=new EssentialVoice({onStatus:message=>{set('voiceStatus',message);queueMicrotask(updateButtons)},onAudio:exposeWav});
+// 2.1: the old mobile release forced synthetic speech even when natural voices existed.
+let preferredVoice=get('voice')??'';
+if(preferredVoice===ESSENTIAL_URI&&get('naturalVoiceMigration')!=='yes'){preferredVoice='';put('voice','');put('naturalVoiceMigration','yes')}
+const orion=new OrionVoice({onStatus:message=>{set('orionStatus',message);queueMicrotask(updateButtons)},onAudio:exposeWav});
 const audio={
  get listening(){return voice.listening},
  get speaking(){return voice.speaking||orion.speaking||essential.speaking||mediaPlaying},
@@ -106,7 +105,7 @@ function updateButtons(){
  hide('mobileAI',!ios||mode==='apple'||engine.ready);
  enable('mobileAI',ios&&mode!=='apple'&&!engine.ready&&!locked&&!audioBusy&&!loading);
  if(!active&&!voicePreparing)set('quickStatus',needsModel?(mode==='apple'?'Atalhos fica como alternativa manual. Prepare a IA local direta neste aparelho.':'Prepare o modelo uma vez; depois converse sem sair do TECNO.'):'Toque em Conversar uma vez. O TECNO processa, fala e tenta voltar à escuta automaticamente.');
- enable('stop',active||audio.speaking||audio.listening||pending||voicePreparing||essential.busy);
+ enable('stop',active||audio.speaking||audio.listening||pending||voicePreparing||essential.busy||orion.busy);
  enable('finish',active&&voice.listening);
  enable('preview',!locked&&!audioBusy&&hasSynthesis);
  enable('speechTest',!locked&&!audioBusy&&hasSynthesis);
@@ -215,9 +214,16 @@ function voicePermission(){
  voice.refreshVoices();renderVoices();
  const current=options();
  if(voice.canListen(current)&&canTalk(current))return true;
- if(current.allowNetwork||!voice.diagnostics().recognition)return false;
- if(!authorizeVoiceNetwork())return false;
- return voice.canListen(options())&&canTalk(options());
+ if(!voice.canListen(current)&&!current.allowNetwork&&voice.diagnostics().recognition){
+  if(!authorizeVoiceNetwork())return false;
+ }
+ if(!voice.canListen(options()))return false;
+ if(!canTalk(options())){
+  if(orion.ready){$('voice').value=ORION_URI;return true;}
+  status('error','Nenhuma voz natural autorizada disponível. Escolha uma voz em Configurações; a voz sintética é uma alternativa manual.');
+  return false;
+ }
+ return true;
 }
 async function beginConversation(test=false){
  if(blocked()||audio.speaking||audio.listening)return;
@@ -267,7 +273,7 @@ $('mobileAI').onclick=async()=>{
  if(!ios||mode==='apple'||blocked()||changing||audio.listening||audio.speaking||engine.ready)return;
  if(mode==='local')await changeMode('web');
  else if(!models.length)await probe();
- if(mode==='web')await load(false);
+ if(mode==='web'&&!engine.ready)await load(false);
 };
 $('voiceCheck').onclick=async()=>{
  if(blocked()||audio.speaking||audio.listening||changing)return;
@@ -278,7 +284,6 @@ $('voiceCheck').onclick=async()=>{
    try{
      if(engine.ready)await engine.unload();
      if(orion.ready||orion.lib)orion.release();
-     if(essential.supported){preferredVoice=ESSENTIAL_URI;put('voice',ESSENTIAL_URI)}
      renderVoices();
    }catch(e){showError(e);return}
    finally{changing=false;updateButtons()}
@@ -292,11 +297,11 @@ $('send').onclick=()=>{
  return run({text:$('transcript').value});
 };
 $('finish').onclick=()=>voice.finishListening();
-$('stop').onclick=()=>{voiceIntent++;voicePreparing=false;recovery.clear();if(apple.pending)clearPending();else turn.stop();updateButtons()};
+$('stop').onclick=()=>{voiceIntent++;voicePreparing=false;recovery.clear();if(apple.pending)clearPending();else turn.stop();orion.stop();updateButtons()};
 function pauseVoiceOnBackground(){
  const wasPreparing=voicePreparing;voiceIntent++;voicePreparing=false;
  // Do not cancel a pending Shortcuts round-trip when the browser is backgrounded.
- if(turn.active||audio.speaking||audio.listening||essential.busy||wasPreparing){turn.stop();recovery.clear();updateButtons()}
+ if(turn.active||audio.speaking||audio.listening||essential.busy||orion.busy||wasPreparing){turn.stop();recovery.clear();updateButtons()}
 }
 document.addEventListener?.('visibilitychange',()=>{if(document.hidden){pauseVoiceOnBackground()}else{voice.refreshVoices();updateButtons();renderVoices()}});
 window.addEventListener?.('pagehide',pauseVoiceOnBackground);
@@ -304,12 +309,12 @@ window.addEventListener?.('pagehide',pauseVoiceOnBackground);
 function renderVoices(){
  const selected=preferredVoice;
  const voices=voice.listVoices().filter(v=>v.localService||$('allowNetwork').checked);
- $('voice').replaceChildren(new Option('Automática (português)',''));
+ $('voice').replaceChildren(new Option('Automática · português, preferência masculina',''));
  if(essential.supported)$('voice').add(new Option('VOX Essencial · português brasileiro (voz sintética local)',ESSENTIAL_URI));
  for(const v of voices)$('voice').add(new Option(v.name+' · '+v.lang+(v.localService?' · local':' · pode usar rede'),v.voiceURI));
  if(orion.ready)$('voice').add(new Option('ORIÓN · Piper Faber (experimental)',ORION_URI));
  if(voices.some(v=>v.voiceURI===selected)||(orion.ready&&selected===ORION_URI)||(essential.supported&&selected===ESSENTIAL_URI))$('voice').value=selected;
- else if(selected===ORION_URI&&ios&&essential.supported){$('voice').value=ESSENTIAL_URI;preferredVoice=ESSENTIAL_URI}
+ else {$('voice').value=''}
  const d=voice.diagnostics();
  set('voiceStatus',(!d.recognition?'Reconhecimento indisponível. Digite sua mensagem.':!d.localRecognition&&!$('allowNetwork').checked?'A escuta poderá precisar da autorização do serviço de voz do aparelho.':'Reconhecimento detectado; o teste confirma escuta e fala.')+' · '+($('voice').value===ESSENTIAL_URI?'VOX Essencial, síntese independente do Safari.':'Vozes locais pt: '+d.localVoices.length));
  set('audioInfo','VOX Essencial: '+(essential.ready?'preparado':essential.supported?'disponível para instalação':'indisponível')+' · Síntese do sistema: '+(d.synthesis?'detectada':'indisponível')+' · Reconhecimento local: '+(d.localRecognition?'API detectada, idioma não confirmado':'não confirmado')+' · Pacote de idioma: '+(voice.canInstallLocalRecognition()?'instalação oferecida':'não suportado'));
@@ -318,7 +323,7 @@ function renderVoices(){
 voice.onVoicesChanged(renderVoices);
 $('allowNetwork').checked=get('voiceNetworkApproved')==='yes';
 $('allowNetwork').onchange=()=>{put('voiceNetworkApproved',$('allowNetwork').checked?'yes':'no');if(!$('allowNetwork').checked&&(turn.active||voice.speaking||voice.listening))turn.stop();renderVoices();if($('allowNetwork').checked)set('voiceStatus','Você autorizou serviços de voz do navegador que podem usar internet. Pode revogar a qualquer momento.')};
-$('voice').onchange=()=>{preferredVoice=$('voice').value;put('voice',preferredVoice);updateButtons()};
+$('voice').onchange=()=>{preferredVoice=$('voice').value;put('voice',preferredVoice);put('naturalVoiceMigration','yes');updateButtons()};
 $('rate').value=get('rate')||'1';
 set('rateLabel',$('rate').value);
 $('rate').oninput=()=>{set('rateLabel',$('rate').value);put('rate',$('rate').value)};
@@ -338,9 +343,11 @@ async function preview(text){
 }
 $('orionInstall').onclick=async()=>{
  if(blocked()||audio.speaking||audio.listening||changing||!orion.supported||(ios&&mode!=='local'))return;
- if(!confirm('Autorizar o download da voz Piper Faber (cerca de 63 MB de pesos, além do runtime) e seu teste local? Prefira Wi-Fi.'))return;
- recovery.stage('orion');const p=orion.prepare({allowDownload:true});updateButtons();
- try{await p;put('orionApproved','yes');renderVoices();$('voice').value=ORION_URI;preferredVoice=ORION_URI;put('voice',ORION_URI);set('audioResult','ORIÓN preparado. Toque em Ouvir amostra de voz para verificar a reprodução.')}
+ recovery.stage('orion');updateButtons();
+ try{
+  try{await orion.prepare({allowDownload:false})}
+  catch(e){if(e.name==='AbortError')return;if(!confirm('ORIÓN não pôde ser recuperado do cache. Autorizar o download da voz Piper Faber (cerca de 63 MB de pesos, além do runtime)? Prefira Wi-Fi.'))return;await orion.prepare({allowDownload:true})}
+  put('orionApproved','yes');renderVoices();$('voice').value=ORION_URI;preferredVoice=ORION_URI;put('voice',ORION_URI);set('audioResult','ORIÓN preparado. Toque em Ouvir amostra de voz para verificar a reprodução.')}
  catch(e){set('audioResult','ORIÓN indisponível: '+e.message)}
  finally{recovery.clear();renderVoices();updateButtons()}
 };
@@ -401,7 +408,7 @@ $('lock').onclick=()=>{
 async function probe(){
  if(changing||mode!=='web'||engine.ready)return;
  changing=true;updateButtons();
- try{models=await engine.probe();$('engine').replaceChildren(...models.map(m=>new Option(m.label+(m.estimatedMB?' · ~'+m.estimatedMB+' MB VRAM':''),m.id)));
+ try{models=await engine.probe();$('engine').replaceChildren(...models.map(m=>new Option(m.label+(m.cached?' · em cache':m.recoverable?' · cache a verificar':'')+(m.estimatedMB?' · ~'+m.estimatedMB+' MB VRAM':''),m.id)));
   if(!models.length){$('engine').replaceChildren(new Option('Nenhum modelo compatível',''));set('engineInfo','Nenhum modelo compatível confirmado.');return}
   const last=get('approvedModel');if(models.some(m=>m.id===last))$('engine').value=last;
   set('engineInfo',ios?'Proteção do iPhone: somente o menor motor CPU experimental, sem carga automática. Português não validado. Autorize a instalação apenas após testar a voz.':'CPU funciona sem WebGPU; a qualidade e velocidade variam. Para GPU, a estimativa é memória de vídeo. O primeiro download deve ser autorizado; prefira Wi-Fi.');
@@ -425,7 +432,7 @@ $('modelCancel').onclick=async()=>{try{await engine.unload();status('idle','Mode
 $('refresh').onclick=()=>{if(mode==='web'&&!blocked())probe();voice.refreshVoices();renderVoices();diagnose()};
 function diagnose(){
  set('nativeStatus',ios?'iOS identificado. Atalhos podem usar o modelo local se configurados; a web não verifica sua disponibilidade.':'iOS não identificado nesta sessão.');
- set('nativeDetails','WebGPU: '+(navigator.gpu?'API detectada (compatibilidade não confirmada)':'indisponível')+' · Versão 2.0.9');
+ set('nativeDetails','WebGPU: '+(navigator.gpu?'API detectada (compatibilidade não confirmada)':'indisponível')+' · Versão 2.1.0-dev.1');
 }
 $('nativeRefresh').onclick=diagnose;
 async function changeMode(next,{persist=true}={}){
@@ -440,7 +447,15 @@ async function changeMode(next,{persist=true}={}){
  set('routeInfo',mode==='apple'?'Atalhos: retorno manual':mode==='local'?'N0 · utilidades locais':'Modelo local: aguardando preparação');
  status('idle',mode==='apple'?(shortcutConfirmed?'Atalho confirmado por você. Envie uma pergunta.':'Modo Apple: crie e confirme o atalho TECNO LIGHT.'):mode==='local'?'Utilidades locais prontas. Digite /ajuda.':'Verificando motor web.');
  renderMemory();updateButtons();
- if(mode==='web'){await probe();if(!ios&&mode==='web'&&$('autoload').checked&&get('approvedModel')===$('engine').value)await load(true);}
+ if(mode==='web'){
+  await probe();
+  if(!previousStage&&mode==='web'&&get('autoload')!=='no'&&models.some(m=>(!get('approvedModel')||m.id===get('approvedModel'))&&(m.cached||m.recoverable))&&typeof engine.recoverCached==='function'){
+   changing=true;updateButtons();recovery.stage('model');
+   try{const recovered=await engine.recoverCached(get('approvedModel'));if(recovered&&engine.ready){status('idle','Modelo local recuperado e testado.');set('progress','Cache reutilizado sem download.');}}
+   catch(e){set('progress','Não foi possível recuperar sem download: '+e.message)}
+   finally{recovery.clear();changing=false;updateButtons()}
+  }
+ }
 }
 $('engineMode').onchange=()=>changeMode($('engineMode').value);
 const appleOption=$('engineMode')?.querySelector?.('option[value="apple"]');if(appleOption)appleOption.disabled=!ios;
@@ -452,7 +467,7 @@ const initial=ios?initialMobileMode({saved,firstVisit:firstMobileVisit,recovered
 changeMode(initial,{persist:ios&&initial==='local'&&(firstMobileVisit||!!previousStage)});
 if(ios){
  const stageNames={preparing:'preparação da voz',listening:'escuta',thinking:'geração da resposta',speaking:'reprodução da voz',model:'carregamento da IA',orion:'carregamento do ORIÓN','voice-test':'teste de voz'};
- mobileNotice(previousStage?'A sessão anterior foi interrompida em '+stageNames[previousStage]+'. Reiniciado sem modelos pesados.':initial==='local'?'Modo protegido no iPhone: voz local independente do Safari e comandos locais. A IA experimental pode ser preparada no botão abaixo.':'Modo protegido no iPhone: IA sob demanda; ORIÓN não é carregado junto da IA.');
+ mobileNotice(previousStage?'A sessão anterior foi interrompida em '+stageNames[previousStage]+'. Reiniciado sem modelos pesados.':initial==='local'?'Modo protegido no iPhone: utilidades locais, com escolha de voz. Prepare a IA experimental no botão abaixo.':'Modo protegido no iPhone: IA sob demanda; ORIÓN não é carregado junto da IA.');
 }
 if(!ios&&get('orionApproved')==='yes'&&orion.supported){
  const p=orion.prepare({allowDownload:false});updateButtons();

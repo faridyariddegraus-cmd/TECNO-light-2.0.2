@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { OrionVoice, ORION_MODEL } from '../web/orion.mjs';
-function wav(){return new Blob([new Uint8Array([82,73,70,70,0,0,0,0,87,65,86,69]),new Uint8Array(64)],{type:'audio/wav'})}
+import { OrionVoice, ORION_MODEL, validateOrionWav } from '../web/orion.mjs';
+import { encodeWav } from '../web/essential-voice.mjs';
+function wav(){return encodeWav(Float32Array.from({length:2205},(_,i)=>.2*Math.sin(i*2*Math.PI*200/22050)));}
 function fake({installed=false,output=wav()}={}){
  let state=installed,downloads=0,predictions=0,spoken='';
  const lib={stored:async()=>state?[ORION_MODEL]:[],download:async()=>{downloads++;state=true},predict:async({text,voiceId})=>{assert.equal(voiceId,ORION_MODEL);predictions++;spoken=text;return output}};
@@ -42,4 +43,31 @@ test('ORIÓN release disposes idle runtime and disables the neural voice without
  voice.context={close(){closed++;return Promise.resolve()}};
  voice.release();
  assert.equal(disposed,1);assert.equal(closed,1);assert.equal(voice.ready,false);assert.equal(voice.lib,null);
+});
+
+test('ORIÓN rejects headers without PCM data and valid but silent WAV',async()=>{
+ const bogus=new Blob([new Uint8Array([82,73,70,70,0,0,0,0,87,65,86,69]),new Uint8Array(64)],{type:'audio/wav'});
+ await assert.rejects(validateOrionWav(bogus),/PCM/);
+ await assert.rejects(validateOrionWav(encodeWav(new Float32Array(2205))),/silencioso/);
+ assert.equal(await validateOrionWav(wav()),true);
+});
+test('ORIÓN resumes playback after microphone suspends its context and exports identical validated WAV',async()=>{
+ let resumed=0,exported=null;
+ const valid=wav();
+ const voice=new OrionVoice({env:{AudioContext:class{
+  state='running';destination={};
+  async resume(){resumed++;this.state='running';}
+  async decodeAudioData(){return {duration:.1}}
+  createBufferSource(){return {connect(){},disconnect(){},start(){queueMicrotask(()=>this.onended?.())}}}
+ },navigator:{storage:{getDirectory(){}}}},onAudio:b=>{exported=b},load:async()=>({stored:async()=>[ORION_MODEL],download:async()=>{},predict:async()=>valid})});
+ await voice.prepare();await voice.unlock();
+ voice.context.state='suspended';
+ await voice.speak('Resposta neural.');
+ assert.equal(resumed,2);assert.equal(exported,valid);
+});
+test('ORIÓN cancellation during preparation must not publish a ready state',async()=>{
+ let resolveLoad;
+ const voice=new OrionVoice({env:{AudioContext:class{},navigator:{storage:{getDirectory(){}}}},load:()=>new Promise(resolve=>{resolveLoad=resolve})});
+ const prior=voice.prepare();voice.stop();resolveLoad({stored:async()=>[ORION_MODEL],download:async()=>{},predict:async()=>wav(),dispose(){}});
+ await assert.rejects(prior,{name:'AbortError'});assert.equal(voice.ready,false);assert.equal(voice.busy,false);
 });

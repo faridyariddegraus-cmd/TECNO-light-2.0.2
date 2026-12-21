@@ -24,12 +24,17 @@ Projeto SwiftUI para iPhone e iPad com iOS 26 ou posterior. O app usa `SystemLan
 - Mensagens digitadas e transcrições, resposta textual, cópia, prévia da voz sem modelo, seleção e velocidade da voz instalada.
 - Transcrição explícita independente da IA; reconhecimento exige suporte no dispositivo e não faz fallback de áudio para servidores.
 - Conversação por turnos (escuta, processamento, síntese, retorno à escuta), com botão Parar. Interrupção, negação de permissão e callbacks obsoletos não liberam geração paralela.
-- Limites de contexto: sessão breve (até quatro turnos; mensagens limitadas a 2200 bytes) para reduzir recursos. Não há histórico durável no app nativo.
+- Limites de contexto: sessão breve (até quatro turnos; mensagens limitadas a 2200 bytes) para reduzir recursos. NMENOS permite guardar, opcionalmente, até 12 trechos de turnos concluídos (7 dias, poda ao abrir/salvar), em arquivo protegido pelo iOS e excluído do backup automático. A recuperação inclui somente os dois últimos trechos do perfil ativo. É possível revisar, apagar cada trecho ou limpar toda a memória. Não guarda áudio.
+- Comandos exatos de horário, data e parada não dependem da IA. A ferramenta determinística é identificada na resposta, sem confundir seu resultado com geração de modelo. Quando a IA não está pronta, o app ainda aceita esses comandos por texto e voz (se o reconhecimento local estiver disponível).
+- ORIÓN mostra o nome, gênero correspondente e nível de qualidade anunciado pelo sistema; o teste auditivo continua necessário.
 
 ## Limitações a validar
 - Build de CI para simulador não equivale a um app iOS distribuível. Não há assinatura, IPA, instalação física ou teste de Apple Intelligence no iPhone.
-- Não há escuta simultânea à fala (barge-in acústico), reconhecimento garantido em segundo plano, cancelamento de eco validado, garantia de voz em modo avião ou qualidade específica de voz.
-- A detecção de pausa utiliza estabilidade da transcrição por aproximadamente 1,8 s e tempo máximo de escuta de 50 s; pode falhar em hesitações ou frases longas.
+- Não há escuta simultânea à fala (barge-in acústico), reconhecimento garantido em segundo plano, cancelamento de eco validado, garantia de voz em modo avião ou qualidade específica de voz. Dizer “parar” é reconhecido durante a escuta, e o botão Parar funciona durante a síntese.
+- A detecção de pausa utiliza estabilidade da transcrição por aproximadamente 2 s e tempo máximo de escuta de 50 s; pode falhar em hesitações ou frases longas.
 - O modelo pode recusar, falhar ou ultrapassar o contexto. A interface informa as falhas e não sintetiza respostas fictícias.
-- O aplicativo não acessa notificações, arquivos, mensagens ou aplicativos externos. Sem Gemma nativo, cofre persistente, sincronização ou agentes executores neste módulo.
+- O aplicativo não acessa notificações, arquivos, mensagens ou aplicativos externos. Sem Gemma nativo, memória de projetos completa, exportação/importação de memória, sincronização ou agentes executores neste módulo. O arquivo NMENOS usa Data Protection do iOS; a proteção em aparelho bloqueado e o cenário de falha de gravação exigem teste físico.
 - O sistema pode descarregar o modelo, gerir suas vozes ou não disponibilizar português. Somente teste em aparelho físico valida a experiência e o funcionamento offline.
+
+## Validação da revisão nativa 2.1
+O ambiente Linux utilizado nesta revisão não oferece Swift/Xcode para iOS. Os testes Node de contrato estrutural não executam Swift, síntese, reconhecimento, File Protection ou modelo Apple. A compilação macOS em CI e o teste no iPhone continuam necessários.

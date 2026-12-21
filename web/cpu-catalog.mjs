@@ -33,3 +33,27 @@ export async function modelIsCached(storage,id,base) {
     return true;
   } catch { return false; }
 }
+
+
+// A completed marker is written only after inference. A previous interrupted
+// installation may nevertheless have usable weights in the original cache.
+// Inspect only our own cache and this exact pinned model revision; never scan
+// other origins/applications or treat the existence of a weight as readiness.
+export async function inspectCpuCache(storage,id,base) {
+  if (await modelIsCached(storage,id,base)) return 'verified';
+  const model=getCpuModel(id);
+  if (!storage || !model) return 'missing';
+  try {
+    const cache=await storage.open(CPU_CACHE);
+    if (typeof cache.keys!=='function') return 'unknown';
+    const prefix=`/${model.repository}/resolve/${model.revision}/`;
+    const keys=await cache.keys();
+    const weightFound=keys.some(key=>{
+      try {
+        const url=new URL(typeof key==='string'?key:key.url);
+        return url.protocol==='https:'&&url.hostname==='huggingface.co'&&url.pathname.startsWith(prefix)&&/\.onnx$/i.test(url.pathname);
+      } catch { return false; }
+    });
+    return weightFound?'recoverable':'missing';
+  } catch { return 'unknown'; }
+}

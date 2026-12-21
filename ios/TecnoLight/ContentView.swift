@@ -48,7 +48,7 @@ struct ContentView: View {
                             .disabled(!voice.isListening || voice.isFinalizing)
                     }
                     .buttonStyle(.bordered)
-                    Text("Conversar reabre a escuta após cada resposta. Parar encerra a conversa; tocar em Interromper e falar corta a voz.")
+                    Text("Conversar reabre a escuta após cada resposta. Diga “parar” ou toque em Parar para encerrar. Toque em Interromper e falar para cortar a voz.")
                         .font(.caption).foregroundStyle(.secondary)
                     if voice.permissionNeedsSettings {
                         Button("Abrir Ajustes do TECNO", systemImage: "gearshape") {
@@ -73,7 +73,7 @@ struct ContentView: View {
                             assistant.submit(typedText)
                         }
                         .buttonStyle(.borderedProminent)
-                        .disabled(assistant.isProcessing || typedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !assistant.modelStatus.available)
+                        .disabled(assistant.isProcessing || typedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         if !voice.transcript.isEmpty {
                             Text("Transcrição ao vivo").font(.caption.bold())
                             Text(voice.transcript).textSelection(.enabled)
@@ -86,6 +86,9 @@ struct ContentView: View {
                         }
                         if !assistant.response.isEmpty {
                             Text("TECNO").font(.headline).foregroundStyle(.cyan)
+                            if !assistant.responseSource.isEmpty {
+                                Text(assistant.responseSource).font(.caption).foregroundStyle(.secondary)
+                            }
                             Text(assistant.response).textSelection(.enabled)
                             HStack {
                                 Button("Ouvir novamente", systemImage: "speaker.wave.2") {
@@ -122,7 +125,7 @@ struct ContentView: View {
                             }
                             .disabled(operationActive)
                             Text(assistant.selectedAgent.role)
-                            Text("Os perfis compartilham o modelo Apple. Não executam ferramentas nem ações externas; mudar de perfil reinicia o contexto.")
+                            Text("Os perfis compartilham o modelo Apple e mantêm contextos separados. Não executam ações externas.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         .buttonStyle(.bordered)
@@ -161,12 +164,40 @@ struct ContentView: View {
                     .padding()
                     .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16))
 
+                    DisclosureGroup("Memória local · NMENOS") {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Toggle("Guardar contexto de conversa", isOn: Binding(get: { assistant.rememberConversations }, set: { assistant.setRememberConversations($0) }))
+                                .disabled(operationActive)
+                            Text("Opcional. Até 12 trechos de conversas por 7 dias, protegidos pelo iOS e sem backup automático. Nenhum áudio é armazenado.")
+                                .font(.caption).foregroundStyle(.secondary)
+                            if !assistant.memoryNotice.isEmpty {
+                                Text(assistant.memoryNotice).font(.caption).foregroundStyle(.orange)
+                            }
+                            ForEach(assistant.memoryEntries) { entry in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(entry.agent + " · " + entry.date.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
+                                    Text(entry.user).font(.subheadline.bold())
+                                    Text(entry.answer).font(.caption)
+                                    Button("Excluir trecho", role: .destructive) { assistant.removeMemory(entry.id) }
+                                        .disabled(operationActive || !assistant.rememberConversations)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                Divider()
+                            }
+                            Button("Apagar memória gravada", role: .destructive) { assistant.clearMemory() }
+                                .disabled(operationActive)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    .padding()
+                    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16))
+
                     Button("Nova conversa", role: .destructive) {
                         assistant.reset()
                         typedText = ""
                     }
                     .buttonStyle(.bordered)
-                    Text("Contexto de sessão, sem histórico durável, sincronização ou acesso a aplicativos externos.")
+                    Text("Nova conversa limpa o contexto da sessão. A memória gravada, se ativada, pode ser apagada no painel NMENOS. Não há sincronização nem acesso a aplicativos externos.")
                         .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
                 .padding()

@@ -10,11 +10,11 @@ class Element{
  querySelector(){return this.option}
  querySelectorAll(){return []}
 }
-test('iPhone: old heavy models never auto-restore; actual conversation routes generated replies to local PCM rather than SpeechSynthesis',async()=>{
+test('iPhone: explicitly selected synthetic contingency routes conversation to local PCM; heavy incompatible model never restores',async()=>{
  const html=await readFile(new URL('../web/index.html',import.meta.url),'utf8');
  const elements=new Map([...html.matchAll(/\bid="([^"]+)"/g)].map(x=>[x[1],new Element(x[1])]));
  const get=id=>elements.get(id);
- const storage=new Map([['tecno.203.mode','web'],['tecno.203.approvedModel','cpu-qwen2.5-0.5b-q8'],['tecno.203.autoload','yes'],['tecno.203.orionApproved','yes'],['tecno.203.voice','tecno:orion-faber']]);
+ const storage=new Map([['tecno.203.mode','web'],['tecno.203.approvedModel','cpu-qwen2.5-0.5b-q8'],['tecno.203.autoload','yes'],['tecno.203.orionApproved','yes'],['tecno.203.voice',ESSENTIAL_URI],['tecno.203.naturalVoiceMigration','yes']]);
  let consent=0,recognitions=0,workers=0,heavyStarts=0,downloads=0,systemVoice=0,played=0;
  const spoken=[],queue=['Olá TECNO','Que horas são?','Anote revisar Libras.','TECNO, pare'];
  class Recognizer{
