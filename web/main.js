@@ -64,12 +64,12 @@ async function prepare(){
  try{
   status('Consultando modelos locais compatíveis');
   webllm=await import('https://esm.sh/@mlc-ai/web-llm@0.2.80');
-  modelIDs=webllm.prebuiltAppConfig.model_list.filter(m=>/gemma/i.test(m.model_id)).map(m=>m.model_id);
+  modelIDs=webllm.prebuiltAppConfig.model_list.map(m=>m.model_id).filter(Boolean);
   $('engine').replaceChildren();
-  if(!modelIDs.length)throw Error('Esta versão do motor não oferece Gemma pré-configurado.');
+  if(!modelIDs.length)throw Error('Nenhum modelo pré-configurado foi encontrado.');
   modelIDs.forEach(id=>$('engine').add(new Option(id,id)));
-  const saved=localStorage.getItem('tecno.gemma.model');if(modelIDs.includes(saved))$('engine').value=saved;
-  $('engineInfo').textContent='Modelos disponíveis no catálogo WebLLM. Compatibilidade e espaço necessários ainda serão verificados ao carregar.';
+  const saved=localStorage.getItem('tecno.gemma.model');const light=modelIDs.find(id=>/qwen.*0[.,_-]?5b|smollm.*(135m|360m)|phi.*mini|gemma.*(1b|2b)/i.test(id))||modelIDs[0];$('engine').value=modelIDs.includes(saved)?saved:light;
+  $('engineInfo').textContent='Modelos locais gratuitos do catálogo WebLLM, incluindo alternativas ao Gemma. A execução depende de WebGPU e memória; selecione um modelo menor se necessário.';
   status('Gemma disponível para inicialização');
   if($('autoload').checked)await startGemma();
  }catch(e){status('Falha ao preparar Gemma');$('engineInfo').textContent=e.message;loadButton.disabled=true}
