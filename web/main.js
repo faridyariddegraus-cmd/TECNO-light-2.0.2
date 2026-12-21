@@ -1,9 +1,9 @@
 import {ModelEngine} from './engine.mjs';
 import {Voice} from './voice.mjs';
-import {OrionVoice,ORION_URI} from './orion.mjs';
+import {OrionVoice,ORION_URI} from './orion.mjs?v=2.0.6';
 import {Memory, AGENTS, buildMessages} from './memory.mjs';
 import {TurnController} from './turn.mjs';
-import {AppleShortcutBridge,isIOS,SHORTCUT_CREATE_URL,SHORTCUT_SETUP_PROMPT} from './apple-shortcut.mjs';
+import {AppleShortcutBridge,isIOS,SHORTCUT_CREATE_URL,SHORTCUT_SETUP_PROMPT} from './apple-shortcut.mjs?v=2.0.6';
 import {localReply} from './local-tools.mjs';
 import {registerPWA} from './pwa.mjs';
 

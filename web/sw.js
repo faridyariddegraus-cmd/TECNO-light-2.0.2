@@ -3,7 +3,7 @@
  * Bump SHELL_VERSION any time the list or contents of shell assets changes.
  */
 const SCOPE = new URL(self.registration.scope);
-const SHELL_VERSION = '2026-12-21-orion-3';
+const SHELL_VERSION = '2026-12-21-orion-4';
 const CACHE_PREFIX = 'tecno-light-202-shell:' + SCOPE.href + ':';
 const CACHE_NAME = CACHE_PREFIX + SHELL_VERSION;
 const INDEX = new URL('index.html', SCOPE).href;
@@ -11,15 +11,19 @@ const STATIC_ASSETS = [
   'index.html',
   'style.css',
   'main.js',
+  'main.js?v=2.0.6',
   'engine.mjs',
   'model-worker.mjs',
   'voice.mjs',
   'orion.mjs',
+  'orion.mjs?v=2.0.6',
   'orion-worker.mjs',
+  'orion-worker.mjs?v=2.0.6',
   'memory.mjs',
   'vault.mjs',
   'turn.mjs',
   'apple-shortcut.mjs',
+  'apple-shortcut.mjs?v=2.0.6',
   'local-tools.mjs',
   'pwa.mjs',
   'manifest.webmanifest',

@@ -5,8 +5,8 @@ import vm from 'node:vm';
 
 const read = name => readFileSync(new URL('../web/' + name, import.meta.url));
 const sw = read('sw.js').toString('utf8');
-const assets = ['index.html', 'style.css', 'main.js', 'engine.mjs', 'model-worker.mjs', 'voice.mjs', 'orion.mjs', 'orion-worker.mjs',
-  'memory.mjs', 'vault.mjs', 'turn.mjs', 'apple-shortcut.mjs', 'local-tools.mjs', 'pwa.mjs', 'manifest.webmanifest',
+const assets = ['index.html', 'style.css', 'main.js', 'main.js?v=2.0.6', 'engine.mjs', 'model-worker.mjs', 'voice.mjs', 'orion.mjs', 'orion.mjs?v=2.0.6', 'orion-worker.mjs', 'orion-worker.mjs?v=2.0.6',
+  'memory.mjs', 'vault.mjs', 'turn.mjs', 'apple-shortcut.mjs', 'apple-shortcut.mjs?v=2.0.6', 'local-tools.mjs', 'pwa.mjs', 'manifest.webmanifest',
   'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 test('manifest uses installable relative subpath and actual icon dimensions', () => {
@@ -29,6 +29,7 @@ test('manifest uses installable relative subpath and actual icon dimensions', ()
 test('all shell assets exist and the page advertises the manifest', () => {
   for (const file of assets) assert.ok(existsSync(new URL('../web/'+file, import.meta.url)), file);
   const html=read('index.html').toString();
+  assert.match(html,/src="\.\/main\.js\?v=2\.0\.6"/);
   assert.match(html,/rel=["']manifest["'][^>]*href=["']\.\/manifest\.webmanifest["']/i);
   assert.match(html,/rel=["']apple-touch-icon["'][^>]*href=["']\.\/icon-192\.png["']/i);
 });
@@ -93,6 +94,7 @@ test('install atomically caches only known public files without credentials',asy
   assert.equal(await w.request('./',{mode:'navigate'}),'cached '+w.scope+'index.html');
   assert.equal(await w.request('index.html',{mode:'navigate'}),'cached '+w.scope+'index.html');
   assert.equal(await w.request('main.js'),'cached '+w.scope+'main.js');
+  for(const name of assets.filter(n=>n.includes('?v='))) assert.equal(await w.request(name),'cached '+w.scope+name);
 });
 test('never intercept external model, user data, arbitrary queries, non-GET or auth',async()=>{
   const w=harness();
