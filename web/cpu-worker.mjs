@@ -1,5 +1,5 @@
 // CPU/WASM inference worker. The runtime/model URLs are fixed; no chat inference API.
-import {getCpuModel,CPU_CACHE,markerURL} from './cpu-catalog.mjs?v=2.0.8';
+import {getCpuModel,CPU_CACHE,markerURL} from './cpu-catalog.mjs?v=2.0.9';
 let active=null, generator=null;
 const reply=(id,type,fields={})=>self.postMessage({id,type,...fields});
 const runtimeURL='https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';

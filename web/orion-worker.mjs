@@ -1,5 +1,5 @@
 // Isolate the third-party TTS runtime from the UI and its project memory.
-import {ORION_RUNTIME,ORION_MODEL} from './orion.mjs?v=2.0.8';
+import {ORION_RUNTIME,ORION_MODEL} from './orion.mjs?v=2.0.9';
 let runtime;
 const library=()=>runtime??=import(ORION_RUNTIME);
 self.onmessage=async({data})=>{

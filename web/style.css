@@ -146,3 +146,5 @@ footer { padding:10px 0; font-size:.74rem; color:#91adb9; text-align:center; }
 .orb[data-mobile-safe="true"][data-state="error"] { animation:none; }
 @keyframes mobile-breathe { 0%,100% { transform:scale(1); } 50% { transform:scale(1.035); } }
 @media(prefers-reduced-motion:reduce) { .orb[data-mobile-safe="true"] { animation:none!important; } }
+
+#localAudio:not([hidden]) { display:block; width:100%; margin-top:10px; }

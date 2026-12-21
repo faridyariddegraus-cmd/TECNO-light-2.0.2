@@ -4,7 +4,7 @@
   "short_name": "TECNO",
   "description": "Assistente pessoal local, com voz e organização.",
   "lang": "pt-BR",
-  "start_url": "./index.html?v=2.0.8",
+  "start_url": "./index.html?v=2.0.9",
   "scope": "./",
   "display": "standalone",
   "background_color": "#07151e",

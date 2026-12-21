@@ -1,6 +1,6 @@
-# TECNO LIGHT 2.0.8 — Proteção do Safari
+# TECNO LIGHT 2.0.9 — Integração VOX Essencial
 
-**Interface web:** https://faridyariddegraus-cmd.github.io/TECNO-light-2.0.2/web/index.html?v=2.0.8
+**Interface web:** https://faridyariddegraus-cmd.github.io/TECNO-light-2.0.2/web/index.html?v=2.0.9
 
 O repositório preserva seu nome original. A interface usa três modos reais, sem chaves ou APIs pagas de IA:
 
@@ -11,20 +11,23 @@ O repositório preserva seu nome original. A interface usa três modos reais, se
 | Utilidades locais | Comandos determinísticos de horário, data, projetos e anotações. Sem inferência generativa nem dependência de GPU. |
 
 ## Primeiro uso no iPhone
-**Importante:** esta revisão inicia em utilidades protegidas no primeiro acesso e após interrupção, com IA e ORIÓN sob demanda. Veja [correção 2.0.8](docs/mobile-recovery-208.md).
-1. Abra o link da versão, toque **Conversar** e diga “Que horas são?” no modo protegido. Para testar apenas a cadeia de áudio, toque **Testar escuta e voz**. Esse teste não baixa um modelo de IA. Quando o navegador não expõe recursos locais de fala, o app pede autorização explícita para os serviços de voz do aparelho, que podem usar internet. A escolha é revogável. A saudação e o eco devem ser realmente ouvidos; um evento JS sozinho não confirma som físico.
+**Importante:** esta revisão usa VOX Essencial por padrão no iPhone compatível, com síntese de PCM/WAV no aparelho, sem depender de SpeechSynthesis. Utilidades protegidas no primeiro acesso e após interrupção, IA e ORIÓN sob demanda. Confira [auditoria de integração 2.0.9](docs/acceptance-209.md).
+1. Abra o link da versão, toque **Conversar** e diga “Que horas são?” no modo protegido. Para testar apenas a cadeia de áudio, toque **Testar escuta e voz**. Esse teste não baixa um modelo de IA. A voz sintética local Essencial precisa de cerca de 3,3 MB de arquivos autorizados uma vez; seu WAV pode ser reproduzido diretamente na página se a saída automática permanecer inaudível. Quando o navegador não expõe recursos locais de fala, o app pede autorização explícita para os serviços de voz do aparelho, que podem usar internet. A escolha é revogável. A saudação e o eco devem ser realmente ouvidos; um evento JS sozinho não confirma som físico.
 2. Se a voz passar no teste, toque **Preparar IA leve** (iPhone), autorize o modelo sugerido ou escolha outro em Inteligência e voz. Use Wi-Fi; o download inicial pode ser grande. Caso um modelo falhe, selecione alternativa explicitamente.
 3. Toque **Conversar** e fale. A experiência por turnos tenta voltar à escuta depois da voz e permite encerrar dizendo TECNO, pare quando escutando. Se o Safari bloquear a nova escuta automática, haverá necessidade de novo toque.
 4. O caminho Apple Intelligence via Atalhos permanece opcional e manual, nunca substitui silenciosamente o modo direto. A PWA não acessa o framework Swift. Veja [configuração e limites](docs/apple-shortcut.md).
 5. Para o modelo Apple local direto, a implementação nativa exige compilação, assinatura autorizada e teste físico, não é IPA disponível.
 
-Confira a [auditoria de aceitação de todos os módulos](docs/acceptance-207.md).
+Confira a [auditoria atualizada de todos os requisitos originais](docs/acceptance-209.md) e a [auditoria anterior](docs/acceptance-207.md).
 
 ## Modelo no navegador
 O catálogo WebLLM detecta modelos WebGPU. Alternativas CPU/ONNX WASM com Transformers.js 3.8.1: SmolLM2 135M q8 (~137 MB de pesos; inglês prioritário) ou Qwen2.5 0.5B q8 (~512 MB; multilíngue), experimental e não validado no iPhone. Confirme o download em Wi-Fi e aguarde autoteste. Estimativas de GPU são VRAM, não tamanho de download; CPU indica pesos principais, não RAM ou custo total. Fora do iPhone, o início automático usa somente cache confirmado de modelo previamente autorizado; se o cache desaparecer, confirme novamente. O runtime CDN tem versão fixa; o cache de pesos não garante todos os recursos offline. Cancelar descarrega o motor. Não há mudança silenciosa do motor, nem API de inferência externa.
 
 ## Utilidades locais
 Digite /ajuda, /hora, /data, /projetos, /notas, /estado. Crie notas e projetos com /nota texto e /projeto nome ou diga “anote ...”, “crie projeto ...”, “ative projeto ...”. Funcionam sem GPU nem modelo; a voz ainda depende do navegador. As respostas são explicitamente determinísticas.
+
+## VOX Essencial
+O eSpeak-NG em português brasileiro usa um runtime gratuito de cerca de 3,3 MB obtido do upstream fixado, com SHA-256 conferido, renderização local em worker, áudio PCM/WAV e controles de mídia. Não é voz neural. O usuário autoriza o download; não envia suas respostas a serviços de voz. Cache pode ser removido pelo navegador. Veja fontes/licença, testes e limitações na auditoria.
 
 ## ORIÓN (VOX)
 ORIÓN é um perfil, não um modelo proprietário específico. A web disponibiliza a opção experimental Piper/VITS Faber em português brasileiro (aprox. 63 MB de pesos, mais runtime), via @diffusionstudio/vits-web 1.0.3. No iPhone o runtime neural é preparado apenas no modo Utilidades locais e liberado antes da IA. O download exige autorização, o cache OPFS é consultado, e a interface só habilita essa voz após gerar um WAV válido. O uso posterior verifica o cache; não ativa nova transferência de pesos sem autorização quando o cache desaparece. A execução real e a qualidade vocal exigem teste no aparelho; o runtime pode precisar de internet mesmo com pesos armazenados. Sem API paga ou serviço de inferência de voz.

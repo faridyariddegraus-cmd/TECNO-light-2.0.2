@@ -1,6 +1,6 @@
 // Routes an EXPLICIT selected model to its backend. This is not silent fallback.
 import {ModelEngine as GpuEngine} from './engine.mjs';
-import {CpuEngine} from './cpu-engine.mjs?v=2.0.8';
+import {CpuEngine} from './cpu-engine.mjs?v=2.0.9';
 
 export class HybridEngine {
   constructor({onStatus=()=>{},onProgress=()=>{},gpuEnvironment,cpuEnvironment,makeGPU,makeCPU,mobileSafe=false}={}) {

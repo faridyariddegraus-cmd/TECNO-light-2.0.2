@@ -1,4 +1,4 @@
-import {CPU_MODELS, getCpuModel, modelIsCached} from './cpu-catalog.mjs?v=2.0.8';
+import {CPU_MODELS, getCpuModel, modelIsCached} from './cpu-catalog.mjs?v=2.0.9';
 import {boundMessages} from './engine.mjs';
 const abortError = () => new DOMException('Operação cancelada.', 'AbortError');
 const MB=1024*1024;
@@ -17,7 +17,7 @@ const defaultEnvironment={
   navigator:globalThis.navigator, secure:globalThis.isSecureContext,
   supported:()=>typeof WebAssembly==='object'&&typeof Worker==='function',
   cache:globalThis.caches, base:globalThis.location?.href,
-  createWorker:()=>new Worker(new URL('./cpu-worker.mjs?v=2.0.8',import.meta.url),{type:'module'}),
+  createWorker:()=>new Worker(new URL('./cpu-worker.mjs?v=2.0.9',import.meta.url),{type:'module'}),
 };
 
 export class CpuEngine {

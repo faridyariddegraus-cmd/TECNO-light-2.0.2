@@ -7,8 +7,8 @@
   <meta name="description" content="TECNO LIGHT — assistente pessoal com inteligência no dispositivo.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>TECNO LIGHT 2.0.8</title>
-  <link rel="stylesheet" href="./style.css?v=2.0.8">
+  <title>TECNO LIGHT 2.0.9</title>
+  <link rel="stylesheet" href="./style.css?v=2.0.9">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="icon" href="./icon-192.png">
@@ -18,7 +18,7 @@
     <header class="topbar">
       <div class="identity">
         <span class="wordmark">TECNO<span class="light"> LIGHT</span></span>
-        <span class="version">2.0.8</span>
+        <span class="version">2.0.9</span>
       </div>
       <a class="settings-link" href="#settings" aria-label="Ir para configurações">
         <span aria-hidden="true">⚙</span> <span>Configurações</span>
@@ -55,6 +55,7 @@
       <button class="secondary-button" id="mobileAI" type="button" hidden disabled>Preparar IA leve</button>
       <p class="hint voice-hint" id="mobileNotice" role="status" hidden></p>
       <p class="hint voice-hint" id="quickStatus" role="status">O TECNO prepara a conversa na própria tela. Primeiro uso: autorize os recursos necessários.</p>
+      <p class="hint voice-hint" id="routeInfo" role="status"></p>
       <p class="hint voice-hint" id="voiceStatus" role="status">A voz e o modelo são preparados separadamente. Você também pode digitar.</p>
     </section>
 
@@ -68,6 +69,7 @@
       <label class="field-label" for="reply">TECNO</label>
       <textarea id="reply" rows="4" readonly placeholder="A resposta será exibida aqui." aria-live="polite"></textarea>
       <button class="secondary-button wide" id="readReply" type="button" disabled>Ouvir resposta</button>
+      <audio id="localAudio" aria-label="Reproduzir áudio local da resposta" controls preload="none" hidden></audio>
       <section class="apple-bridge" id="applePanel" aria-labelledby="apple-title" hidden>
         <h2 id="apple-title">Apple Intelligence via Atalhos</h2>
         <p class="bridge-status" id="appleStatus" role="status" aria-live="polite">Crie e confirme seu atalho antes de enviar uma pergunta.</p>
@@ -141,6 +143,7 @@
         <p class="hint" id="orionStatus" role="status">ORIÓN é o perfil de voz masculino e natural do TECNO. Piper Faber é um candidato neural experimental em português brasileiro.</p>
         <button class="secondary-button wide" id="orionInstall" type="button" disabled>Baixar e testar ORIÓN (Piper Faber)</button>
         <p class="hint">Cerca de 63 MB de pesos, além do runtime. A síntese usa WebAssembly/ONNX no navegador; o download e a compatibilidade precisam ser confirmados no dispositivo. A voz do sistema continua disponível.</p>
+        <p class="hint">VOX Essencial: voz sintética em português, cerca de 3,3 MB, sem depender da síntese do Safari. ORIÓN é a opção neural experimental.</p>
         <select id="voice" disabled><option value="">Verificando vozes disponíveis…</option></select>
         <label class="field-label rate-label" for="rate">Velocidade <output id="rateLabel" for="rate">1.0</output></label>
         <input type="range" id="rate" min=".7" max="1.3" step=".1" value="1" disabled>
@@ -214,6 +217,6 @@
     <footer>TECNO LIGHT · Desenvolvimento experimental</footer>
   </main>
   <noscript><div class="noscript-notice" role="alert">O TECNO precisa de JavaScript para executar os recursos locais. As ações permanecem desativadas neste navegador.</div></noscript>
-  <script type="module" src="./main.js?v=2.0.8"></script>
+  <script type="module" src="./main.js?v=2.0.9"></script>
 </body>
 </html>
