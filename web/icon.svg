@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="background">
+      <stop stop-color="#153947"/>
+      <stop offset="1" stop-color="#04121d"/>
+    </radialGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#38d6ff" stop-opacity=".55"/>
+      <stop offset=".58" stop-color="#0c8dba" stop-opacity=".15"/>
+      <stop offset="1" stop-color="#0c8dba" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="core" cx=".32" cy=".28" r=".78">
+      <stop stop-color="#e0ffff"/>
+      <stop offset=".18" stop-color="#9ef9ff"/>
+      <stop offset=".48" stop-color="#32d5eb"/>
+      <stop offset=".8" stop-color="#09779f"/>
+      <stop offset="1" stop-color="#052637"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#background)"/>
+  <circle cx="256" cy="256" r="230" fill="url(#glow)"/>
+  <g fill="none" stroke="#6deeff">
+    <circle cx="256" cy="256" r="166" stroke-opacity=".34" stroke-width="2" stroke-dasharray="26 16"/>
+    <circle cx="256" cy="256" r="200" stroke-opacity=".14" stroke-width="2" stroke-dasharray="3 13"/>
+    <ellipse cx="256" cy="256" rx="204" ry="74" stroke-opacity=".5" stroke-width="3" transform="rotate(-34 256 256)"/>
+    <ellipse cx="256" cy="256" rx="178" ry="84" stroke-opacity=".25" stroke-width="3" transform="rotate(43 256 256)"/>
+  </g>
+  <circle cx="256" cy="256" r="125" fill="url(#core)" stroke="#c8ffff" stroke-width="2"/>
+  <path d="M148 288 Q252 198 363 256 M158 320 Q256 228 352 293 M180 173 Q260 247 315 361" fill="none" stroke="#caffff" stroke-opacity=".40" stroke-width="2"/>
+  <g fill="#f0ffff">
+    <circle cx="180" cy="229" r="4"/><circle cx="226" cy="217" r="5"/>
+    <circle cx="280" cy="237" r="3"/><circle cx="325" cy="254" r="4"/>
+    <circle cx="210" cy="280" r="3"/><circle cx="264" cy="288" r="5"/>
+    <circle cx="296" cy="327" r="3"/>
+  </g>
+</svg>

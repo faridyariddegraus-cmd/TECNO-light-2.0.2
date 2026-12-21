@@ -1,27 +1,26 @@
-# TECNO LIGHT 2.0.2
+# TECNO LIGHT 2.0.3 — Core Recovery
 
-## Acessar
-Site: https://faridyariddegraus-cmd.github.io/TECNO-light-2.0.2/
+**Interface experimental:** https://faridyariddegraus-cmd.github.io/TECNO-light-2.0.2/web/
 
-## Web: Gemma local experimental
-A versão web agora possui **código de integração real** com WebLLM para executar um modelo Gemma no navegador **se** WebGPU, catálogo de modelos, memória e armazenamento forem compatíveis.
+O repositório conserva o nome original. A versão web foi reconstruída sem APIs pagas de inteligência artificial e sem chaves no cliente. Não é um aplicativo iOS/Android compilado.
 
-1. Abrir o site em navegador com WebGPU.
-2. Selecionar um Gemma identificado no catálogo e clicar **Baixar e iniciar Gemma**.
-3. Aguardar download e inicialização. Depois usar **Conversar** ou digitar e **Enviar fala**.
-4. Opcionalmente habilitar **Iniciar Gemma automaticamente nas próximas visitas**. O download pode ser grande e consumir dados móveis; a escolha é opt-in.
+## Primeiro uso
+1. Abra o site em HTTPS, no Safari atualizado ou navegador com WebGPU. Aguarde o diagnóstico.
+2. Escolha um modelo pequeno compatível no catálogo real do WebLLM. Gemma tem prioridade quando identificado; não é obrigatório.
+3. Use **Autorizar download e iniciar**. O download começa depois da confirmação; prefira Wi-Fi e espaço livre. As estimativas na lista são de memória de GPU, não de tamanho em disco. O navegador controla seu cache; a interface não garante retomada de downloads.
+4. Aguarde inicialização e autoteste de geração. Só depois o motor é marcado como pronto.
+5. Digite uma mensagem e envie. Experimente a voz separadamente; se a voz falhar, o texto permanece disponível.
+6. Use **Conversar** para ciclos sequenciais enquanto a fala e o modelo estiverem disponíveis. **Concluir fala** finaliza o reconhecimento. **Parar** cancela o turno; pode descarregar o motor se a geração estiver em andamento.
+7. A preferência de início automático reabre somente o modelo previamente autorizado cujo cache é confirmado. Se não estiver em cache, autorize novamente. O botão Cancelar modelo descarrega a IA sem apagar os arquivos.
 
-**Não houve teste de execução do Gemma em iPhone nesta entrega.** O navegador pode não suportar WebGPU, a versão da biblioteca pode não conter modelos Gemma pré-configurados, ou a memória do dispositivo pode ser insuficiente. Nesse caso a interface mostra o motivo; não há resposta fictícia.
+## Voz
+VOX usa recursos do navegador. Por padrão, exige processamento local verificável e voz local; quando não suportado, não inicia silenciosamente serviços externos. O controle de autorização de voz pela internet vale somente para a sessão. Pode enviar áudio a um serviço do navegador; não é inferência do TECNO. Teste som e voz separadamente. A síntese dependente de gesto, reconhecimento em português, Bluetooth e interrupções exigem validação física. Não há full-duplex.
 
-O carregamento automático depende da preferência explícita do usuário. A primeira execução exige download de arquivos do modelo; visitas futuras podem reutilizar cache, sem garantia.
+## Memória e agentes
+A memória de sessão e os 12 perfis de agentes consultivos funcionam sem modelos adicionais. Nenhum perfil tem ferramentas/autonomia de controle. O cofre AES-GCM/PBKDF2 é opcional; senha de 12–256 caracteres. Abrir um cofre existente substitui a memória temporária. Bloquear limpa os textos visíveis e memória em RAM da aplicação (não garante apagamento físico). Não guarde informações sensíveis nesta versão: código do navegador, dependências de terceiros, origem compartilhada e armazenamento sujeito a exclusão limitam a proteção. Sem sincronização, notificações ou ações externas.
 
-O reconhecimento de fala e a síntese dependem do navegador e **não são garantidamente offline**. A IA Gemma, quando iniciada, executa localmente. A conversa é sequencial, não full-duplex. Não há chaves de API nem cobrança de inferência.
+## Instalação
+No Safari: Compartilhar → Adicionar à Tela de Início (se disponível). O service worker armazena a interface estática, não pesos do modelo, áudio ou dados do usuário. O runtime WebLLM é carregado de CDN com versão fixa; modo avião com IA não foi validado. A PWA não acessa Apple Foundation Models. Código Swift experimental em [ios/](ios/README.md) permanece não compilado.
 
-## iOS
-Há código Swift para Apple Foundation Models e voz em `ios/`, ainda sem compilação e validação em dispositivo. A versão web não tem acesso ao Apple Foundation Models.
-
-## Android e agentes
-Android nativo, memória durável e agentes avançados ainda precisam de implementação e testes.
-
-## Documentação
-[Arquitetura](docs/architecture.md) · [iOS](ios/README.md)
+## Validação
+`node --test tests/*.test.mjs`; testes de módulos com APIs simuladas, não execução física de GPU/voz. GitHub Actions bloqueia deploy em caso de falha. Sem APK, IPA ou serviços pagos. Mais detalhes em [arquitetura](docs/architecture.md) e [recuperação](docs/recovery.md).

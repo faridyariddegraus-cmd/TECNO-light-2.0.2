@@ -1,0 +1,82 @@
+/* TECNO LIGHT 2.0.3: offline cache for the public UI only.
+ * No model weights, downloads, private data, speech, or external resources.
+ * Bump SHELL_VERSION any time the list or contents of shell assets changes.
+ */
+const SCOPE = new URL(self.registration.scope);
+const SHELL_VERSION = '2026-12-21-recovery-1';
+const CACHE_PREFIX = 'tecno-light-202-shell:' + SCOPE.href + ':';
+const CACHE_NAME = CACHE_PREFIX + SHELL_VERSION;
+const INDEX = new URL('index.html', SCOPE).href;
+const STATIC_ASSETS = [
+  'index.html',
+  'style.css',
+  'main.js',
+  'engine.mjs',
+  'model-worker.mjs',
+  'voice.mjs',
+  'memory.mjs',
+  'vault.mjs',
+  'turn.mjs',
+  'pwa.mjs',
+  'manifest.webmanifest',
+  'icon.svg',
+  'icon-192.png',
+  'icon-512.png'
+].map(path => new URL(path, SCOPE).href);
+const ASSET_SET = new Set(STATIC_ASSETS);
+
+function publicAssetRequest(url) {
+  return new Request(url, {
+    credentials: 'omit',
+    mode: 'same-origin',
+    cache: 'reload',
+    redirect: 'error'
+  });
+}
+
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    try {
+      const cache = await caches.open(CACHE_NAME);
+      // Atomic addAll: do not activate a partial shell.
+      await cache.addAll(STATIC_ASSETS.map(publicAssetRequest));
+    } catch (error) {
+      await caches.delete(CACHE_NAME);
+      throw error;
+    }
+  })());
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys
+      .filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
+      .map(key => caches.delete(key)));
+    // Do not skipWaiting: tabs finish current version before update.
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  if (request.method !== 'GET' || request.headers.has('Authorization') ||
+      request.headers.has('Range')) return;
+  const url = new URL(request.url);
+  if (url.origin !== SCOPE.origin) return;
+  let target;
+  if (request.mode === 'navigate') {
+    if (url.href !== SCOPE.href && url.href !== INDEX) return;
+    target = INDEX;
+  } else {
+    if (!ASSET_SET.has(url.href)) return;
+    target = url.href;
+  }
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(target);
+    if (cached) return cached;
+    // Cache eviction recovery, without storing runtime responses.
+    return fetch(publicAssetRequest(target));
+  })());
+});

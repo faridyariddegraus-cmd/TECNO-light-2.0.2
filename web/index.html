@@ -1,9 +1,157 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#061821"><title>TECNO LIGHT 2.0.2</title><link rel="stylesheet" href="./style.css"></head>
-<body><main><header><small>TECNO LIGHT · 2.0.2</small><h1>Conversa com Gemma</h1><p class="hint">Versão web: diagnóstico de áudio v4</p><p>IA local no navegador quando WebGPU e memória forem compatíveis. O primeiro carregamento baixa arquivos grandes do modelo.</p></header>
-<div class="orb" id="orb" aria-hidden="true"></div><p id="status" role="status">Verificando compatibilidade…</p>
-<section><strong>Diagnóstico de IA nativa</strong><p id="nativeStatus" role="status">Verificando plataforma…</p><p class="hint" id="nativeDetails"></p><button id="nativeRefresh" type="button">Verificar novamente</button></section><section><label for="engine">Modelo Gemma disponível</label><select id="engine"></select><p class="hint" id="engineInfo"></p><p class="hint" id="progress"></p><button id="load">Baixar e iniciar Gemma</button><label class="hint"><input type="checkbox" id="autoload"> Iniciar Gemma automaticamente nas próximas visitas (pode usar dados móveis)</label></section>
-<section><strong>Teste de áudio independente da IA</strong><p class="hint" id="audioInfo">Verificando áudio…</p><button type="button" id="toneTest">1. Testar som (bipe)</button> <button type="button" id="speechTest">2. Testar voz falada</button><p id="audioResult" role="status">Toque em um teste para diagnosticar o áudio.</p></section><section><label for="voice">Voz</label><select id="voice"></select><label for="rate">Velocidade <output id="rateLabel">1.0</output></label><input type="range" id="rate" min=".7" max="1.3" step=".1" value="1"></section>
-<section class="controls"><button id="preview">Ouvir voz</button><button id="listen">Conversar</button><button id="send">Enviar fala</button><button id="stop">Parar</button></section>
-<section><label for="transcript">Você</label><textarea id="transcript" rows="3" placeholder="Fale ou digite sua mensagem"></textarea><label for="reply">TECNO</label><textarea id="reply" rows="5" readonly placeholder="A resposta aparecerá aqui"></textarea><p class="hint">A voz e a transcrição são fornecidas pelo navegador e podem depender da internet. Gemma só funciona localmente após o download e a inicialização bem-sucedida. A escuta não é full-duplex.</p></section>
-</main><script type="module" src="./native-detection.js?v=3"></script><script defer src="./audio-diagnostic.js?v=4"></script><script type="module" src="./main.js?v=4"></script></body></html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#071821">
+  <meta name="description" content="TECNO LIGHT — assistente pessoal com inteligência no dispositivo.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>TECNO LIGHT 2.0.3</title>
+  <link rel="stylesheet" href="./style.css">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="icon" href="./icon-192.png">
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="identity">
+        <span class="wordmark">TECNO<span class="light"> LIGHT</span></span>
+        <span class="version">2.0.3</span>
+      </div>
+      <a class="settings-link" href="#settings" aria-label="Ir para configurações">
+        <span aria-hidden="true">⚙</span> <span>Configurações</span>
+      </a>
+    </header>
+
+    <section class="assistant" aria-label="Assistente">
+      <div class="orb-scene" aria-hidden="true">
+        <div class="ambient"></div>
+        <div class="orbit orbit-one"></div>
+        <div class="orbit orbit-two"></div>
+        <div class="orbit orbit-three"></div>
+        <div class="orb" id="orb" data-state="idle">
+          <span class="orb-surface"></span>
+          <span class="orb-glint"></span>
+        </div>
+      </div>
+      <p id="status" class="status" role="status" aria-live="polite">Iniciando TECNO…</p>
+      <div class="voice-controls">
+        <button class="quiet-button" id="stop" type="button">
+          <span class="stop-symbol" aria-hidden="true"></span>
+          Parar
+        </button>
+        <button class="talk-button" id="listen" type="button">
+          <span class="mic" aria-hidden="true"></span>
+          <span>Conversar</span>
+        </button>
+        <button class="quiet-button" id="finish" type="button">
+          <span class="check-symbol" aria-hidden="true">✓</span>
+          Concluir fala
+        </button>
+      </div>
+      <p class="hint voice-hint" id="voiceStatus" role="status">A voz e o modelo são preparados separadamente. Você também pode digitar.</p>
+    </section>
+
+    <section class="panel conversation" aria-labelledby="conversation-title">
+      <h1 id="conversation-title">Conversa</h1>
+      <label class="field-label" for="transcript">Você</label>
+      <div class="composer">
+        <textarea id="transcript" rows="2" placeholder="Fale ou escreva uma mensagem"></textarea>
+        <button class="primary-button" id="send" type="button">Enviar</button>
+      </div>
+      <label class="field-label" for="reply">TECNO</label>
+      <textarea id="reply" rows="4" readonly placeholder="A resposta será exibida aqui." aria-live="polite"></textarea>
+      <button class="secondary-button wide" id="readReply" type="button">Ouvir resposta</button>
+    </section>
+
+    <details class="panel" id="settings" open>
+      <summary>Inteligência e voz<span class="summary-detail">Preparação do assistente</span></summary>
+      <div class="panel-content">
+        <label class="field-label" for="engine">Motor de IA</label>
+        <select id="engine" aria-describedby="engineInfo"><option value="">Verificando…</option></select>
+        <p class="hint" id="engineInfo">Aguardando verificação de compatibilidade.</p>
+        <p class="progress" id="progress" role="status" aria-live="polite"></p>
+        <div class="button-row">
+          <button class="primary-button" id="load" type="button">Autorizar download e iniciar</button>
+          <button class="secondary-button" id="modelCancel" type="button">Cancelar modelo</button>
+        </div>
+        <label class="check-option"><input type="checkbox" id="autoload"> <span>Reabrir automaticamente o modelo previamente autorizado quando seus arquivos estiverem em cache. Se o cache sumir, será necessária nova autorização.</span></label>
+        <hr>
+        <label class="field-label" for="voice">Voz do TECNO</label>
+        <select id="voice"><option value="">Verificando vozes disponíveis…</option></select>
+        <label class="field-label rate-label" for="rate">Velocidade <output id="rateLabel" for="rate">1.0</output></label>
+        <input type="range" id="rate" min=".7" max="1.3" step=".1" value="1">
+        <button class="secondary-button wide" id="preview" type="button">Ouvir amostra de voz</button>
+        <label class="check-option"><input type="checkbox" id="allowNetwork"> <span>Autorizar serviços de voz do navegador que possam usar internet. Desmarcado: somente recursos locais verificados.</span></label>
+      </div>
+    </details>
+
+    <details class="panel" id="memory">
+      <summary>Memória<span class="summary-detail">NMENOS</span></summary>
+      <div class="panel-content">
+        <p class="hint" id="memoryStatus" role="status">Memória de sessão.</p>
+        <p class="hint">Proteja a memória persistente com uma senha própria. Ao abrir um cofre existente, os dados da sessão atual serão substituídos. Evite guardar chaves, documentos ou informações sensíveis neste protótipo.</p>
+        <label class="field-label" for="passphrase">Senha de memória (12 ou mais caracteres)</label>
+        <input type="password" id="passphrase" autocomplete="off" placeholder="Digite uma senha de memória">
+        <div class="button-row">
+          <button class="primary-button" id="unlock" type="button">Desbloquear</button>
+          <button class="secondary-button" id="lock" type="button">Bloquear</button>
+        </div>
+        <hr>
+        <label class="field-label" for="project">Projeto ativo</label>
+        <select id="project"><option value="">Aguardando projetos…</option></select>
+        <label class="field-label" for="newProject">Novo projeto</label>
+        <div class="composer">
+          <input type="text" id="newProject" maxlength="80" placeholder="Nome">
+          <button class="secondary-button" type="button" id="addProject">Criar</button>
+        </div>
+        <label class="field-label" for="note">Nova anotação</label>
+        <textarea id="note" rows="2" placeholder="O que deseja lembrar?"></textarea>
+        <button class="secondary-button wide" id="addNote" type="button">Salvar anotação</button>
+        <div id="notes" class="notes" aria-live="polite"></div>
+        <button class="danger-button wide" id="clear" type="button">Limpar conversa</button>
+      </div>
+    </details>
+
+    <details class="panel" id="agents">
+      <summary>Agentes<span class="summary-detail">LEGION</span></summary>
+      <div class="panel-content">
+        <label class="field-label" for="agent">Perfil de inteligência</label>
+        <select id="agent" aria-describedby="agentInfo"><option value="">Aguardando catálogo…</option></select>
+        <p class="hint" id="agentInfo">A disponibilidade do perfil depende do motor selecionado.</p>
+      </div>
+    </details>
+
+    <details class="panel" id="diagnostic">
+      <summary>Diagnóstico<span class="summary-detail">Informações técnicas</span></summary>
+      <div class="panel-content">
+        <h2>Dispositivo e inteligência nativa</h2>
+        <p id="nativeStatus" role="status">Verificando plataforma…</p>
+        <p class="hint" id="nativeDetails"></p>
+        <div class="button-row">
+          <button class="secondary-button" id="nativeRefresh" type="button">Verificar plataforma</button>
+          <button class="secondary-button" id="refresh" type="button">Atualizar motores</button>
+        </div>
+        <hr>
+        <h2>Teste de áudio independente</h2>
+        <p class="hint" id="audioInfo">Verificando áudio…</p>
+        <div class="button-row">
+          <button class="secondary-button" id="toneTest" type="button">Testar som</button>
+          <button class="secondary-button" id="speechTest" type="button">Testar voz</button>
+        </div>
+        <p id="audioResult" role="status" class="hint">Escolha um teste de áudio.</p>
+        <p class="hint">A escuta local pode exigir um pacote de idioma oferecido pelo navegador. Apenas autorize a instalação se desejar baixá-lo. Sem suporte local, o reconhecimento por internet depende de sua autorização nas configurações.</p>
+        <button class="secondary-button wide" id="installSpeech" type="button">Autorizar pacote de fala local</button>
+        <hr>
+        <h2>Instalação e conectividade</h2>
+        <p class="hint" id="installInfo" role="status">A instalação depende do navegador.</p>
+      </div>
+    </details>
+
+    <footer>TECNO LIGHT · Desenvolvimento experimental</footer>
+  </main>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

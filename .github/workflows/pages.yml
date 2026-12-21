@@ -12,19 +12,38 @@ concurrency:
   cancel-in-progress: true
 jobs:
   deploy:
+    if: github.event.repository.visibility == 'public'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+      - name: Node.js
+        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Verificar antes da publicação
+        run: |
+          for file in web/*.js web/*.mjs; do node --check "$file" || exit 1; done
+          node --test tests/*.test.mjs
+      - name: Preparar somente arquivos públicos do aplicativo
+        run: |
+          mkdir -p _site
+          cp index.html _site/
+          cp -r web _site/
+          touch _site/.nojekyll
       - name: Preparar Pages
         uses: actions/configure-pages@v5
       - name: Upload de arquivos estáticos
         uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: _site
       - name: Publicar
         id: deployment
         uses: actions/deploy-pages@v4
