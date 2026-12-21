@@ -3,7 +3,7 @@
  * Bump SHELL_VERSION any time the list or contents of shell assets changes.
  */
 const SCOPE = new URL(self.registration.scope);
-const SHELL_VERSION = '2026-12-21-recovery-1';
+const SHELL_VERSION = '2026-12-21-recovery-2';
 const CACHE_PREFIX = 'tecno-light-202-shell:' + SCOPE.href + ':';
 const CACHE_NAME = CACHE_PREFIX + SHELL_VERSION;
 const INDEX = new URL('index.html', SCOPE).href;

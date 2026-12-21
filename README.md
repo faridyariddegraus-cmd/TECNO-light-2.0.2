@@ -11,7 +11,7 @@ O repositório conserva o nome original. A versão web foi reconstruída sem API
 4. Aguarde inicialização e autoteste de geração. Só depois o motor é marcado como pronto.
 5. Digite uma mensagem e envie. Experimente a voz separadamente; se a voz falhar, o texto permanece disponível.
 6. Use **Conversar** para ciclos sequenciais enquanto a fala e o modelo estiverem disponíveis. **Concluir fala** finaliza o reconhecimento. **Parar** cancela o turno; pode descarregar o motor se a geração estiver em andamento.
-7. A preferência de início automático reabre somente o modelo previamente autorizado cujo cache é confirmado. Se não estiver em cache, autorize novamente. O botão Cancelar modelo descarrega a IA sem apagar os arquivos.
+7. A preferência de início automático (ativada por padrão após a primeira autorização, ajustável) reabre somente o modelo previamente autorizado cujo cache é confirmado. Se não estiver em cache, autorize novamente. O botão Cancelar modelo descarrega a IA sem apagar os arquivos.
 
 ## Voz
 VOX usa recursos do navegador. Por padrão, exige processamento local verificável e voz local; quando não suportado, não inicia silenciosamente serviços externos. O controle de autorização de voz pela internet vale somente para a sessão. Pode enviar áudio a um serviço do navegador; não é inferência do TECNO. Teste som e voz separadamente. A síntese dependente de gesto, reconhecimento em português, Bluetooth e interrupções exigem validação física. Não há full-duplex.
@@ -23,4 +23,4 @@ A memória de sessão e os 12 perfis de agentes consultivos funcionam sem modelo
 No Safari: Compartilhar → Adicionar à Tela de Início (se disponível). O service worker armazena a interface estática, não pesos do modelo, áudio ou dados do usuário. O runtime WebLLM é carregado de CDN com versão fixa; modo avião com IA não foi validado. A PWA não acessa Apple Foundation Models. Código Swift experimental em [ios/](ios/README.md) permanece não compilado.
 
 ## Validação
-`node --test tests/*.test.mjs`; testes de módulos com APIs simuladas, não execução física de GPU/voz. GitHub Actions bloqueia deploy em caso de falha. Sem APK, IPA ou serviços pagos. Mais detalhes em [arquitetura](docs/architecture.md) e [recuperação](docs/recovery.md).
+`node --test tests/*.test.mjs`; testes de módulos com APIs simuladas, não execução física de GPU/voz. O workflow personalizado de publicação executa testes antes de publicar; se o GitHub Pages estiver configurado para publicar diretamente de uma branch, essa execução automática é independente. Sem APK, IPA ou serviços pagos. Mais detalhes em [arquitetura](docs/architecture.md) e [recuperação](docs/recovery.md).

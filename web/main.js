@@ -33,7 +33,7 @@ function updateButtons(){
  enable('preview',!active);
  enable('readReply',!active&&!!$('reply').value);
  enable('agent',!active&&!memoryBusy);enable('project',!active&&!memoryBusy);
- enable('addProject',!active&&!memoryBusy);enable('lock',!active&&!memoryBusy);enable('unlock',!active&&!memoryBusy&&!memory.unlocked);enable('clear',!active&&!memoryBusy);enable('addNote',!active&&!memoryBusy);
+ enable('addProject',!active&&!memoryBusy);enable('lock',!active&&!memoryBusy);enable('unlock',!active&&!memoryBusy&&!memory.unlocked);enable('clear',!active&&!memoryBusy);enable('addNote',!active&&!memoryBusy);for(const el of $('notes')?.querySelectorAll?.('button')||[])el.disabled=active||memoryBusy;
 }
 turn=new TurnController({engine,voice,options,
  makeMessages:input=>buildMessages(input,memory,{agentId:$('agent').value}),
@@ -60,7 +60,7 @@ $('allowNetwork').onchange=()=>{renderVoices();set('voiceStatus',$('allowNetwork
 $('voice').onchange=()=>put('voice',$('voice').value);
 $('rate').value=get('rate')||'1';
 $('rate').oninput=()=>{set('rateLabel',$('rate').value);put('rate',$('rate').value)};
-$('autoload').checked=get('autoload')==='yes';
+$('autoload').checked=get('autoload')!=='no';
 $('autoload').onchange=()=>put('autoload',$('autoload').checked?'yes':'no');
 async function preview(text){if(turn.active)return;try{await voice.speak(text,options());set('audioResult','Síntese concluída. Confirme se ouviu a voz.')}catch(e){set('audioResult','Falha de voz: '+e.message)}}
 $('preview').onclick=()=>preview('Olá. Sou o TECNO LIGHT. Este é o teste independente da minha voz.');
@@ -93,17 +93,17 @@ $('lock').onclick=()=>{if(turn.active||memoryBusy)return;memory.lock();$('passph
 async function probe(){
  changing=true;updateButtons();
  try{models=await engine.probe();$('engine').replaceChildren(...models.map(m=>new Option(m.label+(m.estimatedMB?' · ~'+m.estimatedMB+' MB VRAM':''),m.id)));
-  if(!models.length){set('engineInfo','Nenhum modelo compatível confirmado.');return}
+  if(!models.length){$('engine').replaceChildren(new Option('Nenhum modelo compatível',''));set('engineInfo','Nenhum modelo compatível confirmado.');return}
   const last=get('approvedModel');if(models.some(m=>m.id===last))$('engine').value=last;
   set('engineInfo','Escolha um modelo. A estimativa indica memória de GPU, não tamanho de download. O primeiro download pode ser grande.');
- }catch(e){set('engineInfo',e.message);showError(e)}finally{changing=false;updateButtons()}
+ }catch(e){models=[];$('engine').replaceChildren(new Option('Nenhum modelo disponível',''));set('engineInfo',e.message);showError(e)}finally{changing=false;updateButtons()}
 }
 async function load(auto=false){
  if(changing||engine.ready)return;
  const id=$('engine').value;if(!models.some(m=>m.id===id))return;
  if(auto&&(get('approvedModel')!==id||get('autoload')!=='yes'))return;
  let allowDownload=false;
- if(!auto){if(!confirm('Autorizar download dos arquivos deste modelo? Pode consumir bastante armazenamento e dados. Use Wi-Fi.'))return;allowDownload=true;put('approvedModel',id)}
+ if(!auto){if(!confirm('Autorizar download dos arquivos deste modelo? Pode consumir bastante armazenamento e dados. Use Wi-Fi.'))return;allowDownload=true;put('approvedModel',id);put('autoload',$('autoload').checked?'yes':'no')}
  // On later visits only restore a cached model; never silently download again after eviction.
  changing=true;updateButtons();
  try{await engine.start(id,{allowDownload});status('idle','Modelo pronto: '+id);set('progress','Inicialização concluída.');}
