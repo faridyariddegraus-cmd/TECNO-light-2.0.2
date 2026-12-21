@@ -1,9 +1,9 @@
-/* TECNO LIGHT 2.0.4: offline cache for the public UI only.
+/* TECNO LIGHT 2.0.5: offline cache for the public UI only.
  * No model weights, downloads, private data, speech, or external resources.
  * Bump SHELL_VERSION any time the list or contents of shell assets changes.
  */
 const SCOPE = new URL(self.registration.scope);
-const SHELL_VERSION = '2026-12-21-apple-bridge-1';
+const SHELL_VERSION = '2026-12-21-apple-setup-2';
 const CACHE_PREFIX = 'tecno-light-202-shell:' + SCOPE.href + ':';
 const CACHE_NAME = CACHE_PREFIX + SHELL_VERSION;
 const INDEX = new URL('index.html', SCOPE).href;

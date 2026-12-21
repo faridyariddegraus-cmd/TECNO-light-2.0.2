@@ -10,14 +10,14 @@ Esta integração web não acessa diretamente Foundation Models. Ela abre, por a
 
 ## Configuração única no iPhone
 
-1. Abra **Atalhos**, crie um atalho novo e renomeie para **TECNO LIGHT**.
+1. No TECNO 2.0.5, copie a descrição e toque em **Criar novo atalho no iPhone**, que abre o editor pela URL oficial `shortcuts://create-shortcut`. No iOS 27, se a criação por linguagem natural estiver disponível, cole a descrição e revise as ações geradas. Caso contrário, abra **Atalhos**, crie um atalho novo manualmente e renomeie para **TECNO LIGHT**.
 2. Adicione **Usar Modelo** (Use Model). Selecione **No Dispositivo** (On-Device), e não Computação Privada na Nuvem ou Modelo de Extensão/ChatGPT.
 3. No campo do prompt dessa ação, insira a variável **Entrada do Atalho** (Shortcut Input), não as palavras literais. Toque no campo e escolha essa variável na barra de variáveis; se necessário, mantenha o campo pressionado para abrir o menu de variáveis especiais. Se a versão do app oferecer configuração de tipos de entrada, aceite texto. Não configure uma pergunta fixa: a PWA fornece o texto em cada turno.
 4. Adicione **Copiar para a Área de Transferência** (Copy to Clipboard), usando a variável **Resposta**/**Resultado** da ação anterior como entrada. Se houver opção de cópia somente local, prefira-a. Isso será a ponte de volta.
 5. Opcionalmente adicione **Falar Texto** (Speak Text), também usando a variável **Resposta** da ação Usar Modelo, para ouvir a resposta pelo próprio iOS.
-6. Salve. No TECNO, escolha Apple Intelligence via Atalhos e envie uma pergunta de teste não sensível, como "Quanto é 2 + 2?". Confirme a abertura do Atalho. O app Atalhos deve gerar e copiar a saída. Volte manualmente à mesma tela do TECNO e cole a resposta no campo indicado; confirme a importação.
+6. Salve. No TECNO, marque **Já criei e conferi o atalho TECNO LIGHT**. Isso registra apenas sua confirmação, não uma verificação pelo navegador. Escolha Apple Intelligence via Atalhos e envie uma pergunta de teste não sensível, como "Quanto é 2 + 2?". Confirme a abertura do Atalho. O app Atalhos deve gerar e copiar a saída. Volte manualmente à mesma tela do TECNO e cole a resposta no campo indicado; confirme a importação.
 
-Se nada foi gerado, abra o Atalhos diretamente, revise a ação Usar Modelo e confirme que o campo recebe **Entrada do Atalho**. Se a ação/modelo não aparecer, isso indica que o caminho nativo via Atalhos precisa de configuração ou não está disponível: a PWA não pode ativá-lo sozinha. Use outro motor realmente disponível, se houver. **Não desative proteções do dispositivo nem altere restrições para forçar a integração.**
+Se o iOS disser que o arquivo ou atalho não existe, cancele a espera, desmarque a confirmação e crie de fato o atalho com o nome exato. Se nada foi gerado, abra o Atalhos diretamente, revise a ação Usar Modelo e confirme que o campo recebe **Entrada do Atalho**. Se a ação/modelo não aparecer, isso indica que o caminho nativo via Atalhos precisa de configuração ou não está disponível: a PWA não pode ativá-lo sozinha. Use outro motor realmente disponível, se houver. **Não desative proteções do dispositivo nem altere restrições para forçar a integração.**
 
 ## Limites e privacidade
 
@@ -31,6 +31,8 @@ Se nada foi gerado, abra o Atalhos diretamente, revise a ação Usar Modelo e co
 
 ## Referências oficiais
 
+- [Criar atalhos por esquema de URL](https://support.apple.com/guide/shortcuts/open-create-and-run-a-shortcut-apda283236d7/ios)
+- [Criação com linguagem natural no iOS 27](https://support.apple.com/guide/shortcuts/apd84c576f8c/ios)
 - [Executar atalhos por esquema de URL](https://support.apple.com/guide/shortcuts/apd624386f42/ios)
 - [Usar Apple Intelligence no Atalhos (inclui a ação Usar Modelo)](https://support.apple.com/guide/shortcuts/use-apple-intelligence-in-shortcuts-tpg3vrvwmclv/ios)
 - [Tipos de variáveis nos Atalhos: Entrada do Atalho](https://support.apple.com/guide/shortcuts/apdd2b316022/ios)

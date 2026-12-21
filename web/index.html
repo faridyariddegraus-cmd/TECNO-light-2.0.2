@@ -7,7 +7,7 @@
   <meta name="description" content="TECNO LIGHT — assistente pessoal com inteligência no dispositivo.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>TECNO LIGHT 2.0.4</title>
+  <title>TECNO LIGHT 2.0.5</title>
   <link rel="stylesheet" href="./style.css">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icon-192.png">
@@ -18,7 +18,7 @@
     <header class="topbar">
       <div class="identity">
         <span class="wordmark">TECNO<span class="light"> LIGHT</span></span>
-        <span class="version">2.0.4</span>
+        <span class="version">2.0.5</span>
       </div>
       <a class="settings-link" href="#settings" aria-label="Ir para configurações">
         <span aria-hidden="true">⚙</span> <span>Configurações</span>
@@ -66,7 +66,7 @@
       <button class="secondary-button wide" id="readReply" type="button" disabled>Ouvir resposta</button>
       <section class="apple-bridge" id="applePanel" aria-labelledby="apple-title" hidden>
         <h2 id="apple-title">Apple Intelligence via Atalhos</h2>
-        <p class="bridge-status" id="appleStatus" role="status" aria-live="polite">Configure seu atalho antes de enviar uma pergunta.</p>
+        <p class="bridge-status" id="appleStatus" role="status" aria-live="polite">Crie e confirme seu atalho antes de enviar uma pergunta.</p>
         <p class="hint">Fale ou digite a pergunta e toque em Enviar para abrir o atalho. Depois, volte ao TECNO e importe a resposta.</p>
         <details class="bridge-help" id="appleHelp" open>
           <summary>Configuração inicial</summary>
@@ -77,8 +77,13 @@
               <li>Adicione <strong>Copiar para a Área de Transferência</strong> com a saída de Usar Modelo. Se quiser, adicione também <strong>Falar Texto</strong> com essa resposta.</li>
               <li>Salve, volte aqui e envie uma mensagem. Após a execução do atalho, retorne ao TECNO e importe a resposta copiada.</li>
             </ol>
-            <button class="secondary-button wide" id="appleInstall" type="button" disabled>Abrir Atalhos</button>
-            <p class="hint">Esta página não instala o atalho nem consegue verificar o motor selecionado nele. Use o modelo local da Apple, e não os modelos de nuvem disponíveis em Atalhos.</p>
+            <label class="field-label" for="appleSetupPrompt">Descrição para criação com Apple Intelligence (iOS 27)</label>
+            <textarea id="appleSetupPrompt" rows="5" readonly></textarea>
+            <button class="secondary-button wide" id="appleCopySetup" type="button" disabled>Copiar descrição para o Atalhos</button>
+            <button class="primary-button wide" id="appleInstall" type="button" disabled>Criar novo atalho no iPhone</button>
+            <p class="hint">Cole a descrição no editor de criação com Apple Intelligence, se disponível, e revise as ações acima. Se não houver essa opção, adicione as ações manualmente. Salve com o nome exato TECNO LIGHT.</p>
+            <label class="check-option"><input type="checkbox" id="appleSetupConfirmed" disabled> <span>Já criei e conferi o atalho TECNO LIGHT no meu iPhone.</span></label>
+            <p class="hint">Esta página abre o editor de criação, mas não instala as ações automaticamente nem consegue verificar o motor selecionado nele. Use o modelo local da Apple, e não os modelos de nuvem disponíveis em Atalhos.</p>
           </div>
         </details>
         <label class="field-label" for="appleReturn">Resposta do atalho</label>

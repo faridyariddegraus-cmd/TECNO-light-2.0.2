@@ -2,7 +2,7 @@ import {ModelEngine} from './engine.mjs';
 import {Voice} from './voice.mjs';
 import {Memory, AGENTS, buildMessages} from './memory.mjs';
 import {TurnController} from './turn.mjs';
-import {AppleShortcutBridge,isIOS} from './apple-shortcut.mjs';
+import {AppleShortcutBridge,isIOS,SHORTCUT_CREATE_URL,SHORTCUT_SETUP_PROMPT} from './apple-shortcut.mjs';
 import {localReply} from './local-tools.mjs';
 import {registerPWA} from './pwa.mjs';
 
@@ -15,6 +15,7 @@ const hide=(id,value)=>{if($(id))$(id).hidden=value};
 function status(state,message){set('status',message);if($('orb'))$('orb').dataset.state=state}
 function showError(e){status('error',String(e?.message||e));updateButtons()}
 const ios=isIOS();
+let shortcutConfirmed=get('appleSetupConfirmed')==='yes';
 const memory=new Memory(), apple=new AppleShortcutBridge();
 let mode='web', models=[], changing=false, memoryBusy=false, turn, pendingTimer, packageBusy=false;
 const voice=new Voice({onStatus:()=>queueMicrotask(updateButtons)});
@@ -43,7 +44,7 @@ function updateButtons(){
  enable('engine',mode==='web'&&!locked&&!loading&&!engine.ready&&models.length>0);
  enable('modelCancel',mode==='web'&&!active&&(loading||engine.ready));
  enable('autoload',mode==='web'&&!loading);
- enable('send',!locked&&(mode!=='web'||!loading));
+ enable('send',!locked&&(mode!=='web'||!loading)&&(mode!=='apple'||shortcutConfirmed));
  enable('listen',!locked&&canListen);
  enable('stop',active||audioBusy||pending);
  enable('finish',active&&voice.listening);
@@ -59,6 +60,8 @@ function updateButtons(){
  enable('addProject',!locked);enable('lock',!locked);enable('unlock',!locked&&!memory.unlocked);enable('clear',!locked);enable('addNote',!locked);
  for(const el of $('notes')?.querySelectorAll?.('button')||[])el.disabled=locked;
  enable('appleInstall',mode==='apple'&&!locked&&!audioBusy);
+ enable('appleCopySetup',mode==='apple'&&!locked&&!audioBusy&&typeof navigator.clipboard?.writeText==='function');
+ enable('appleSetupConfirmed',mode==='apple'&&!locked&&!audioBusy);
  enable('applePaste',mode==='apple'&&pending&&!memoryBusy&&typeof navigator.clipboard?.readText==='function');
  enable('appleImport',mode==='apple'&&pending&&!memoryBusy&&!!$('appleReturn').value.trim());
  enable('appleCancel',mode==='apple'&&pending&&!memoryBusy);
@@ -81,12 +84,13 @@ function clearPending(reason='Espera cancelada no TECNO. O Atalho pode continuar
 }
 function startApple(input){
  if(mode!=='apple'||!ios||blocked())return;
+ if(!shortcutConfirmed){$('appleHelp').open=true;set('appleStatus','Crie e confirme o atalho TECNO LIGHT antes de enviar.');status('idle','Atalho ainda não confirmado.');return}
  input=String(input??'').trim();if(!input){status('idle','Escreva ou transcreva uma pergunta.');return}
  voice.stop();$('reply').value='';$('appleReturn').value='';
  try{
   const {url,expiresAt}=apple.begin(buildMessages(input,memory,{agentId:$('agent').value}),{projectId:memory.state.activeProjectId,input,agentId:$('agent').value});
   if($('appleHelp'))$('appleHelp').open=false;
-  const hint='Atalho solicitado. Retorne a esta mesma página e importe a resposta copiada.';
+  const hint='Atalho solicitado. Se o iOS disser que não existe, cancele a espera, desmarque a confirmação e crie o atalho. Caso contrário, retorne aqui e importe a resposta copiada.';
   set('appleStatus',hint);status('thinking',hint);updateButtons();
   pendingTimer=setTimeout(()=>clearPending('A espera expirou. Envie outra pergunta.'),Math.max(0,expiresAt-Date.now()));
   // Explicit Send gesture, custom iOS URL only; no text forwarded to a web endpoint.
@@ -108,7 +112,21 @@ async function importApple(){
  }catch(e){set('appleStatus',e.message);showError(e)}
  finally{memoryBusy=false;updateButtons()}
 }
-$('appleInstall').onclick=()=>{if(mode!=='apple'||blocked())return;set('appleStatus','Abrindo Atalhos, se o iOS permitir. Crie o atalho TECNO LIGHT conforme as instruções.');try{window.location.href='shortcuts://'}catch(e){set('appleStatus','Abra o app Atalhos manualmente. '+e.message)}};
+function setShortcutConfirmed(value){
+ shortcutConfirmed=!!value;$('appleSetupConfirmed').checked=shortcutConfirmed;
+ put('appleSetupConfirmed',shortcutConfirmed?'yes':'no');
+ const message=shortcutConfirmed?'Configuração confirmada por você. Envie uma pergunta de teste.':'Crie o atalho TECNO LIGHT antes de enviar.';
+ set('appleStatus',message);status('idle',message);updateButtons();
+}
+$('appleSetupPrompt').value=SHORTCUT_SETUP_PROMPT;
+$('appleSetupConfirmed').checked=shortcutConfirmed;
+$('appleSetupConfirmed').onchange=()=>{if(mode==='apple'&&!blocked())setShortcutConfirmed($('appleSetupConfirmed').checked)};
+$('appleCopySetup').onclick=async()=>{
+ if(mode!=='apple'||blocked())return;
+ try{await navigator.clipboard.writeText(SHORTCUT_SETUP_PROMPT);set('appleStatus','Descrição copiada. Toque em Criar novo atalho e cole no editor de criação com Apple Intelligence, se disponível.')}
+ catch(e){set('appleStatus','Não foi possível copiar automaticamente. Selecione e copie manualmente a descrição acima.')}
+};
+$('appleInstall').onclick=()=>{if(mode!=='apple'||blocked())return;setShortcutConfirmed(false);set('appleStatus','Abrindo o editor de criação. Cole a descrição ou adicione as ações manualmente. Salve como TECNO LIGHT.');try{window.location.href=SHORTCUT_CREATE_URL}catch(e){set('appleStatus','Abra Atalhos e toque em + para criar. '+e.message)}};
 $('appleReturn').oninput=updateButtons;
 $('applePaste').onclick=async()=>{
  if(!apple.pending||memoryBusy)return;
@@ -228,7 +246,7 @@ $('modelCancel').onclick=async()=>{try{await engine.unload();status('idle','Mode
 $('refresh').onclick=()=>{if(mode==='web'&&!blocked())probe();renderVoices();diagnose()};
 function diagnose(){
  set('nativeStatus',ios?'iOS identificado. Atalhos podem usar o modelo local se configurados; a web não verifica sua disponibilidade.':'iOS não identificado nesta sessão.');
- set('nativeDetails','WebGPU: '+(navigator.gpu?'API detectada (compatibilidade não confirmada)':'indisponível')+' · Versão 2.0.4');
+ set('nativeDetails','WebGPU: '+(navigator.gpu?'API detectada (compatibilidade não confirmada)':'indisponível')+' · Versão 2.0.5');
 }
 $('nativeRefresh').onclick=diagnose;
 async function changeMode(next,{persist=true}={}){
@@ -239,7 +257,7 @@ async function changeMode(next,{persist=true}={}){
  hide('applePanel',mode!=='apple');hide('webPanel',mode!=='web');hide('localPanel',mode!=='local');
  set('send',mode==='apple'?'Enviar ao Atalhos':'Enviar');
  set('appleModeNotice',mode==='apple'?'Integração real via Atalhos, com retorno manual. Nenhuma execução nativa direta é verificada pelo navegador.':mode==='local'?'Comandos locais determinísticos, sem modelo de IA ou download.':'Motor local no navegador, dependente de GPU e arquivos do modelo.');
- status('idle',mode==='apple'?'Modo Apple: configure o atalho TECNO LIGHT e envie uma pergunta.':mode==='local'?'Utilidades locais prontas. Digite /ajuda.':'Verificando motor web.');
+ status('idle',mode==='apple'?(shortcutConfirmed?'Atalho confirmado por você. Envie uma pergunta.':'Modo Apple: crie e confirme o atalho TECNO LIGHT.'):mode==='local'?'Utilidades locais prontas. Digite /ajuda.':'Verificando motor web.');
  renderMemory();updateButtons();
  if(mode==='web'){await probe();if(mode==='web'&&$('autoload').checked&&get('approvedModel')===$('engine').value)await load(true);}
 }

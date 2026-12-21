@@ -5,6 +5,8 @@
 // No prompt/result is sent to a web endpoint or written to browser storage here.
 export const APPLE_SHORTCUT_ID = 'apple-shortcut';
 export const SHORTCUT_NAME = 'TECNO LIGHT';
+export const SHORTCUT_CREATE_URL = 'shortcuts://create-shortcut';
+export const SHORTCUT_SETUP_PROMPT = 'Crie um atalho chamado exatamente TECNO LIGHT. Receba texto pela variável Entrada do Atalho. Use a ação Usar Modelo, com o modelo No Dispositivo (Apple Intelligence local, sem nuvem), para responder ao texto dessa variável. Copie apenas a resposta do modelo para a Área de Transferência e fale a mesma resposta com a ação Falar Texto. Não adicione perguntas fixas, pedidos de entrada, solicitações de rede ou ações adicionais.';
 const URL_PREFIX = 'shortcuts://run-shortcut?name=' + encodeURIComponent(SHORTCUT_NAME) + '&input=text&text=';
 const MAX_URL_LENGTH = 8192; // conservative application cap, not an asserted iOS limit.
 const MAX_MESSAGES = 32;

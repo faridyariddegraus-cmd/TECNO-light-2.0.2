@@ -1,4 +1,4 @@
-# TECNO LIGHT 2.0.4 — Apple-first
+# TECNO LIGHT 2.0.5 — Apple-first
 
 **Interface web:** https://faridyariddegraus-cmd.github.io/TECNO-light-2.0.2/web/
 
@@ -12,9 +12,9 @@ O repositório preserva seu nome original. A interface usa três modos reais, se
 
 ## Primeiro uso no iPhone (iOS 27.3)
 1. Abra no Safari. Quando o dispositivo iOS é identificado, a interface recomenda Apple Intelligence via Atalhos; você pode trocar de modo.
-2. Crie uma vez, no app Atalhos, um atalho chamado exatamente **TECNO LIGHT**.
+2. Na configuração Apple, copie a descrição e toque em **Criar novo atalho no iPhone**. Cole a descrição no editor de criação com Apple Intelligence, se disponível no iOS 27, ou monte as ações manualmente. Salve com o nome exato **TECNO LIGHT**.
 3. Adicione **Usar Modelo → No Dispositivo** com a variável **Entrada do Atalho** no campo da pergunta. Adicione **Copiar para a Área de Transferência** usando a saída do modelo. Opcionalmente **Falar Texto** com essa mesma saída.
-4. No TECNO, digite ou transcreva uma pergunta e toque em **Enviar ao Atalhos**. O botão aciona o esquema de URL oficial do aplicativo. Confirme abertura, se requisitada.
+4. No TECNO, marque a confirmação de que o atalho existe, digite ou transcreva uma pergunta e toque em **Enviar ao Atalhos**. O botão aciona o esquema de URL oficial do aplicativo. Confirme abertura, se requisitada.
 5. O Atalho gera e copia o texto se o modelo local estiver disponível. Volte à MESMA tela do TECNO, cole a resposta e toque **Importar resposta**. Não existe confirmação automática da identidade do modelo pelo Safari.
 6. A espera expira em dez minutos e não salva a pergunta em armazenamento não criptografado. Cancelar a espera não cancela a execução externa do Atalho. Se a página for encerrada, envie a pergunta novamente.
 

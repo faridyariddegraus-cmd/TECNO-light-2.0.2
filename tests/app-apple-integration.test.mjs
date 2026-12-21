@@ -15,8 +15,8 @@ test('iOS priorities: real Shortcut URL handoff, explicit clipboard import, canc
  const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]);
  assert.equal(ids.length,new Set(ids).size);
  const elements=new Map(ids.map(id=>[id,new Element(id)])), get=id=>elements.get(id);
- const storage=new Map();let clipboardReads=0;
- Object.defineProperty(globalThis,'navigator',{configurable:true,value:{userAgent:'iPhone',clipboard:{async readText(){clipboardReads++;return 'Resposta importada de teste';}}}});
+ const storage=new Map();let clipboardReads=0, setupCopied='';
+ Object.defineProperty(globalThis,'navigator',{configurable:true,value:{userAgent:'iPhone',clipboard:{async writeText(value){setupCopied=value},async readText(){clipboardReads++;return 'Resposta importada de teste';}}}});
  globalThis.window=globalThis;globalThis.document={getElementById:get,createElement:()=>new Element()};
  globalThis.Option=class {constructor(label,value){this.label=label;this.value=value}};
  globalThis.location={href:'https://example.test/web/'};
@@ -29,6 +29,17 @@ test('iOS priorities: real Shortcut URL handoff, explicit clipboard import, canc
  assert.equal(get('load').disabled,true);
  assert.equal(get('appleImport').disabled,true);
  get('transcript').value='Teste local: como funciona?';
+ assert.equal(get('send').disabled,true);
+ get('send').onclick();
+ assert.equal(location.href,'https://example.test/web/');
+ await get('appleCopySetup').onclick();
+ assert.match(setupCopied,/TECNO LIGHT.*Entrada do Atalho.*No Dispositivo/);
+ get('appleInstall').onclick();
+ assert.equal(location.href,'shortcuts://create-shortcut');
+ assert.equal(get('send').disabled,true);
+ get('appleSetupConfirmed').checked=true;get('appleSetupConfirmed').onchange();
+ assert.equal(get('send').disabled,false);
+ assert.equal(storage.get('tecno.203.appleSetupConfirmed'),'yes');
  get('send').onclick();
  assert.match(location.href,/^shortcuts:\/\/run-shortcut\?name=TECNO%20LIGHT&input=text&text=/);
  assert.match(decodeURIComponent(location.href),/Teste local: como funciona\?/);
@@ -43,7 +54,7 @@ test('iOS priorities: real Shortcut URL handoff, explicit clipboard import, canc
  assert.match(get('appleStatus').textContent,/não verifica/);
  assert.equal(get('project').disabled,false);
  assert.equal(get('appleImport').disabled,true);
- assert.equal(storage.size,0,'Private prompt/answer stayed in memory only');
+ assert.deepEqual([...storage.values()],['yes'],'Only setup confirmation is stored; private prompt/answer stayed in memory');
  get('transcript').value='Cancelar esta solicitação';
  get('send').onclick();get('appleCancel').onclick();
  assert.equal(get('appleImport').disabled,true);assert.equal(get('appleReturn').value,'');
