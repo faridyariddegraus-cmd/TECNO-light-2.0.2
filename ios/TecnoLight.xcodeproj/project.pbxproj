@@ -81,14 +81,14 @@
       isa = XCBuildConfiguration; name = Debug;
       buildSettings = {
        CODE_SIGN_STYLE = Automatic;
-       CURRENT_PROJECT_VERSION = 1;
+       CURRENT_PROJECT_VERSION = 2;
        GENERATE_INFOPLIST_FILE = YES;
        INFOPLIST_KEY_CFBundleDisplayName = "TECNO LIGHT";
        INFOPLIST_KEY_NSMicrophoneUsageDescription = "TECNO precisa do microfone para transcrever sua fala quando você autorizar.";
        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "TECNO usa reconhecimento de fala local para transcrever o que você disser.";
        INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
        INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-       MARKETING_VERSION = 2.0.4;
+       MARKETING_VERSION = 2.0.6;
        PRODUCT_BUNDLE_IDENTIFIER = com.tecnolight.native;
        PRODUCT_NAME = "$(TARGET_NAME)";
        SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -102,14 +102,14 @@
       isa = XCBuildConfiguration; name = Release;
       buildSettings = {
        CODE_SIGN_STYLE = Automatic;
-       CURRENT_PROJECT_VERSION = 1;
+       CURRENT_PROJECT_VERSION = 2;
        GENERATE_INFOPLIST_FILE = YES;
        INFOPLIST_KEY_CFBundleDisplayName = "TECNO LIGHT";
        INFOPLIST_KEY_NSMicrophoneUsageDescription = "TECNO precisa do microfone para transcrever sua fala quando você autorizar.";
        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "TECNO usa reconhecimento de fala local para transcrever o que você disser.";
        INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
        INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-       MARKETING_VERSION = 2.0.4;
+       MARKETING_VERSION = 2.0.6;
        PRODUCT_BUNDLE_IDENTIFIER = com.tecnolight.native;
        PRODUCT_NAME = "$(TARGET_NAME)";
        SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

@@ -70,6 +70,26 @@ final class AppleModelEngine {
         }
     }
 
+    private func createSession(profile: AgentProfile) {
+        session = LanguageModelSession(model: model, instructions: """
+        Você é TECNO LIGHT, assistente em português brasileiro, perfil \(profile.rawValue): \(profile.role).
+        Responda com clareza, de modo conciso e adequado à fala. Indique incertezas.
+        Não alegue executar ações, acessar dispositivos, mensagens, ferramentas ou internet.
+        Ofereça orientação segura. Não revele dados que não foram fornecidos.
+        """)
+        activeProfile = profile
+        turns = 0
+    }
+
+    // One prewarm per session, on an active screen only, not a generation test.
+    func prepare(profile: AgentProfile) {
+        guard availability().available, session == nil else { return }
+        createSession(profile: profile)
+        if !ProcessInfo.processInfo.isLowPowerModeEnabled {
+            session?.prewarm()
+        }
+    }
+
     func respond(to prompt: String, profile: AgentProfile) async throws -> String {
         let status = availability()
         guard status.available else { throw ModelError.unavailable(status.message) }
@@ -78,14 +98,7 @@ final class AppleModelEngine {
         // Short-lived sessions bound context and retain the most recent exchanges only.
         // The controller is responsible for serializing and draining cancelled calls.
         if session == nil || activeProfile != profile || turns >= 4 {
-            session = LanguageModelSession(model: model, instructions: """
-            Você é TECNO LIGHT, assistente em português brasileiro, perfil \(profile.rawValue): \(profile.role).
-            Responda com clareza, de modo conciso e adequado à fala. Indique incertezas.
-            Não alegue executar ações, acessar dispositivos, mensagens, ferramentas ou internet.
-            Ofereça orientação segura. Não revele dados que não foram fornecidos.
-            """)
-            activeProfile = profile
-            turns = 0
+            createSession(profile: profile)
         }
         guard let current = session else { throw ModelError.unavailable("Sessão local não criada.") }
         do {

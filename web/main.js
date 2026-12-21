@@ -1,5 +1,6 @@
 import {ModelEngine} from './engine.mjs';
 import {Voice} from './voice.mjs';
+import {OrionVoice,ORION_URI} from './orion.mjs';
 import {Memory, AGENTS, buildMessages} from './memory.mjs';
 import {TurnController} from './turn.mjs';
 import {AppleShortcutBridge,isIOS,SHORTCUT_CREATE_URL,SHORTCUT_SETUP_PROMPT} from './apple-shortcut.mjs';
@@ -19,6 +20,14 @@ let shortcutConfirmed=get('appleSetupConfirmed')==='yes';
 const memory=new Memory(), apple=new AppleShortcutBridge();
 let mode='web', models=[], changing=false, memoryBusy=false, turn, pendingTimer, packageBusy=false;
 const voice=new Voice({onStatus:()=>queueMicrotask(updateButtons)});
+const orion=new OrionVoice({onStatus:message=>{set('orionStatus',message);queueMicrotask(updateButtons)}});
+const audio={
+ get listening(){return voice.listening},
+ get speaking(){return voice.speaking||orion.speaking},
+ listen:o=>voice.listen(o),
+ speak:(text,o)=>o.voiceURI===ORION_URI?orion.speak(text):voice.speak(text,o),
+ stop:()=>{voice.stop();orion.stop()}
+};
 const engine=new ModelEngine({
  onStatus:(state,detail)=>{
   set('engineInfo',typeof detail==='string'?detail:state);
@@ -33,27 +42,29 @@ const activeEngine={
  stop(){if(mode==='web')engine.stop()}
 };
 function options(){return {allowNetwork:!!$('allowNetwork').checked,voiceURI:$('voice').value,rate:Number($('rate').value)}}
-function blocked(){return !!turn?.active||memoryBusy||!!apple.pending}
+function blocked(){return !!turn?.active||memoryBusy||!!apple.pending||orion.busy||orion.speaking}
 function updateButtons(){
- const pending=!!apple.pending, active=!!turn?.active, locked=active||memoryBusy||pending;
+ const pending=!!apple.pending, active=!!turn?.active, locked=active||memoryBusy||pending||orion.busy||orion.speaking;
  const loading=changing||['loading','probing','stopping'].includes(engine.state);
- const audioBusy=voice.speaking||voice.listening, d=voice.diagnostics();
+ const audioBusy=audio.speaking||audio.listening||orion.busy, d=voice.diagnostics();
+ const hasSynthesis=d.synthesis||orion.ready;
  const canListen=d.recognition&&(d.localRecognition||$('allowNetwork').checked);
  enable('engineMode',!locked&&!loading&&!audioBusy);
  enable('load',mode==='web'&&!locked&&!loading&&models.length>0&&!engine.ready);
  enable('engine',mode==='web'&&!locked&&!loading&&!engine.ready&&models.length>0);
  enable('modelCancel',mode==='web'&&!active&&(loading||engine.ready));
  enable('autoload',mode==='web'&&!loading);
- enable('send',!locked&&(mode!=='web'||!loading)&&(mode!=='apple'||shortcutConfirmed));
- enable('listen',!locked&&canListen);
- enable('stop',active||audioBusy||pending);
+ enable('send',!locked&&!orion.busy&&!orion.speaking&&(mode!=='web'||!loading)&&(mode!=='apple'||shortcutConfirmed));
+ enable('listen',!locked&&!orion.busy&&!orion.speaking&&canListen);
+ enable('stop',active||audio.speaking||audio.listening||pending);
  enable('finish',active&&voice.listening);
- enable('preview',!locked&&!audioBusy&&d.synthesis);
- enable('speechTest',!locked&&!audioBusy&&d.synthesis);
+ enable('preview',!locked&&!audioBusy&&hasSynthesis);
+ enable('speechTest',!locked&&!audioBusy&&hasSynthesis);
  enable('toneTest',!active&&!audioBusy&&!pending&&!!(window.AudioContext||window.webkitAudioContext));
- enable('readReply',!locked&&!audioBusy&&!!$('reply').value&&d.synthesis);
- enable('voice',!locked&&!audioBusy&&voice.listVoices().some(v=>v.localService||$('allowNetwork').checked));
- enable('rate',!locked&&!audioBusy&&d.synthesis);
+ enable('readReply',!locked&&!audioBusy&&!!$('reply').value&&hasSynthesis);
+ enable('voice',!locked&&!audioBusy&&(orion.ready||voice.listVoices().some(v=>v.localService||$('allowNetwork').checked)));
+ enable('rate',!locked&&!audioBusy&&d.synthesis&&$('voice').value!==ORION_URI);
+ enable('orionInstall',!locked&&!audioBusy&&orion.supported);
  enable('allowNetwork',!memoryBusy&&!pending);
  enable('agent',mode!=='local'&&!locked);
  enable('project',!locked);
@@ -71,14 +82,14 @@ function updateButtons(){
  enable('installSpeech',!locked&&!audioBusy&&!packageBusy&&voice.canInstallLocalRecognition());
  if($('transcript'))$('transcript').readOnly=active||pending||memoryBusy;
 }
-turn=new TurnController({engine:activeEngine,voice,options,
+turn=new TurnController({engine:activeEngine,voice:audio,options,
  makeMessages:input=>mode==='local'?[{role:'user',content:input}]:buildMessages(input,memory,{agentId:$('agent').value}),
  onStatus:(s,m)=>{status(s,m);queueMicrotask(updateButtons)},
  onTranscript:text=>$('transcript').value=text,
  onReply:text=>{$('reply').value=text;updateButtons()},
  onAnswer:async(user,answer)=>{memoryBusy=true;updateButtons();try{memory.addTurn(user,answer);await memory.save();renderMemory()}finally{memoryBusy=false;updateButtons()}}
 });
-function run(o){if(blocked())return;voice.stop();const p=turn.run(o);updateButtons();return p.finally(updateButtons)}
+function run(o){if(blocked())return;if($('voice').value===ORION_URI)orion.unlock();audio.stop();const p=turn.run(o);updateButtons();return p.finally(updateButtons)}
 function clearPending(reason='Espera cancelada no TECNO. O Atalho pode continuar no iOS.'){
  apple.cancel();clearTimeout(pendingTimer);$('appleReturn').value='';set('appleStatus',reason);status('idle',reason);updateButtons();
 }
@@ -143,7 +154,7 @@ $('finish').onclick=()=>voice.finishListening();
 $('stop').onclick=()=>{if(apple.pending)clearPending();else turn.stop();updateButtons()};
 function pauseVoiceOnBackground(){
  // Do not cancel a pending Shortcuts round-trip when the browser is backgrounded.
- if(turn.active||voice.speaking||voice.listening){turn.stop();updateButtons()}
+ if(turn.active||audio.speaking||audio.listening){turn.stop();updateButtons()}
 }
 document.addEventListener?.('visibilitychange',()=>{if(document.hidden)pauseVoiceOnBackground();else{updateButtons();renderVoices()}});
 window.addEventListener?.('pagehide',pauseVoiceOnBackground);
@@ -153,7 +164,8 @@ function renderVoices(){
  const voices=voice.listVoices().filter(v=>v.localService||$('allowNetwork').checked);
  $('voice').replaceChildren(new Option('Automática (português)',''));
  for(const v of voices)$('voice').add(new Option(v.name+' · '+v.lang+(v.localService?' · local':' · pode usar rede'),v.voiceURI));
- if(voices.some(v=>v.voiceURI===selected))$('voice').value=selected;
+ if(orion.ready)$('voice').add(new Option('ORIÓN · Piper Faber (experimental)',ORION_URI));
+ if(voices.some(v=>v.voiceURI===selected)||(orion.ready&&selected===ORION_URI))$('voice').value=selected;
  const d=voice.diagnostics();
  set('voiceStatus',(!d.recognition?'Reconhecimento indisponível. Digite sua mensagem.':!d.localRecognition&&!$('allowNetwork').checked?'Transcrição local não confirmada. Digite ou autorize voz pela internet.':'Reconhecimento detectado; idioma e permissão precisam de teste.')+' · Vozes locais pt: '+d.localVoices.length);
  set('audioInfo','Síntese: '+(d.synthesis?'detectada':'indisponível')+' · Reconhecimento local: '+(d.localRecognition?'API detectada, idioma não confirmado':'não confirmado')+' · Pacote de idioma: '+(voice.canInstallLocalRecognition()?'instalação oferecida':'não suportado'));
@@ -162,7 +174,7 @@ function renderVoices(){
 voice.onVoicesChanged(renderVoices);
 $('allowNetwork').checked=false;
 $('allowNetwork').onchange=()=>{if(!$('allowNetwork').checked&&(turn.active||voice.speaking||voice.listening))turn.stop();renderVoices();if($('allowNetwork').checked)set('voiceStatus','Você autorizou serviços de voz do navegador que podem usar internet nesta sessão.')};
-$('voice').onchange=()=>put('voice',$('voice').value);
+$('voice').onchange=()=>{put('voice',$('voice').value);updateButtons()};
 $('rate').value=get('rate')||'1';
 set('rateLabel',$('rate').value);
 $('rate').oninput=()=>{set('rateLabel',$('rate').value);put('rate',$('rate').value)};
@@ -170,10 +182,18 @@ $('autoload').checked=get('autoload')!=='no';
 $('autoload').onchange=()=>put('autoload',$('autoload').checked?'yes':'no');
 async function preview(text){
  if(blocked()||voice.speaking||voice.listening)return;
- try{status('speaking','Reproduzindo voz');const p=voice.speak(text,options());updateButtons();await p;set('audioResult','Síntese concluída. Confirme se ouviu a voz.');status('idle','Teste de voz concluído; confirme se ouviu.')}
+ try{status('speaking','Reproduzindo voz');if($('voice').value===ORION_URI)orion.unlock();const p=audio.speak(text,options());updateButtons();await p;set('audioResult','Síntese concluída. Confirme se ouviu a voz.');status('idle','Teste de voz concluído; confirme se ouviu.')}
  catch(e){if(e.name!=='AbortError'){set('audioResult','Falha de voz: '+e.message);showError(e)}}
  finally{updateButtons()}
 }
+$('orionInstall').onclick=async()=>{
+ if(blocked()||audio.speaking||audio.listening||!orion.supported)return;
+ if(!confirm('Autorizar o download da voz Piper Faber (cerca de 63 MB de pesos, além do runtime) e seu teste local? Prefira Wi-Fi.'))return;
+ const p=orion.prepare({allowDownload:true});updateButtons();
+ try{await p;put('orionApproved','yes');renderVoices();$('voice').value=ORION_URI;put('voice',ORION_URI);set('audioResult','ORIÓN preparado. Toque em Ouvir amostra de voz para verificar a reprodução.')}
+ catch(e){set('audioResult','ORIÓN indisponível: '+e.message)}
+ finally{renderVoices();updateButtons()}
+};
 $('preview').onclick=()=>preview('Olá. Sou o TECNO LIGHT. Este é o teste independente da voz.');
 $('speechTest').onclick=$('preview').onclick;
 $('readReply').onclick=()=>preview($('reply').value);
@@ -246,17 +266,17 @@ $('modelCancel').onclick=async()=>{try{await engine.unload();status('idle','Mode
 $('refresh').onclick=()=>{if(mode==='web'&&!blocked())probe();renderVoices();diagnose()};
 function diagnose(){
  set('nativeStatus',ios?'iOS identificado. Atalhos podem usar o modelo local se configurados; a web não verifica sua disponibilidade.':'iOS não identificado nesta sessão.');
- set('nativeDetails','WebGPU: '+(navigator.gpu?'API detectada (compatibilidade não confirmada)':'indisponível')+' · Versão 2.0.5');
+ set('nativeDetails','WebGPU: '+(navigator.gpu?'API detectada (compatibilidade não confirmada)':'indisponível')+' · Versão 2.0.6');
 }
 $('nativeRefresh').onclick=diagnose;
 async function changeMode(next,{persist=true}={}){
- if(blocked()||changing||voice.speaking||voice.listening){$('engineMode').value=mode;return}
+ if(blocked()||changing||audio.speaking||audio.listening){$('engineMode').value=mode;return}
  if(!['web','apple','local'].includes(next)||(next==='apple'&&!ios)){next='local'}
  if(mode==='web'&&next!=='web'&&engine.ready)await engine.unload();
  mode=next;$('engineMode').value=mode;if(persist)put('mode',mode);
  hide('applePanel',mode!=='apple');hide('webPanel',mode!=='web');hide('localPanel',mode!=='local');
  set('send',mode==='apple'?'Enviar ao Atalhos':'Enviar');
- set('appleModeNotice',mode==='apple'?'Integração real via Atalhos, com retorno manual. Nenhuma execução nativa direta é verificada pelo navegador.':mode==='local'?'Comandos locais determinísticos, sem modelo de IA ou download.':'Motor local no navegador, dependente de GPU e arquivos do modelo.');
+ set('appleModeNotice',mode==='apple'?'O modo Apple web exige abrir Atalhos e retorno manual. Para permanecer no TECNO, escolha modelo no navegador, se compatível, ou utilidades locais.':mode==='local'?'Comandos locais determinísticos, sem modelo de IA ou download.':'Motor local no navegador, dependente de GPU e arquivos do modelo.');
  status('idle',mode==='apple'?(shortcutConfirmed?'Atalho confirmado por você. Envie uma pergunta.':'Modo Apple: crie e confirme o atalho TECNO LIGHT.'):mode==='local'?'Utilidades locais prontas. Digite /ajuda.':'Verificando motor web.');
  renderMemory();updateButtons();
  if(mode==='web'){await probe();if(mode==='web'&&$('autoload').checked&&get('approvedModel')===$('engine').value)await load(true);}
@@ -267,3 +287,8 @@ renderVoices();renderMemory();diagnose();updateButtons();
 registerPWA({onStatus:m=>set('installInfo',m)}).catch(()=>{});
 const saved=get('mode');
 changeMode(['web','local'].includes(saved)||(saved==='apple'&&ios)?saved:ios?'apple':'web',{persist:false});
+if(get('orionApproved')==='yes'&&orion.supported){
+ const p=orion.prepare({allowDownload:false});updateButtons();
+ p.then(()=>{renderVoices();if(get('voice')===ORION_URI)$('voice').value=ORION_URI}).catch(()=>{}).finally(updateButtons);
+}else if(!orion.supported){set('orionStatus','ORIÓN neural: armazenamento OPFS ou áudio indisponível neste navegador.');}
+

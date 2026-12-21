@@ -59,6 +59,13 @@ final class AssistantController: ObservableObject {
         }
     }
 
+    func prepareOnOpen() {
+        refreshAvailability()
+        guard generation == nil, !voice.isListening, !voice.isStarting, !voice.isSpeaking, modelStatus.available else { return }
+        apple.prepare(profile: selectedAgent)
+        status = "Motor Apple detectado; pronto para receber solicitação local"
+    }
+
     func setAgent(_ profile: AgentProfile) {
         guard !isProcessing, !voice.isListening, !voice.isStarting, !voice.isSpeaking else { return }
         selectedAgent = profile

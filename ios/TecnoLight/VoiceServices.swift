@@ -46,6 +46,24 @@ final class VoiceServices: NSObject, ObservableObject, AVSpeechSynthesizerDelega
         }
     }
 
+    // ORIÓN is a local profile. AVSpeechSynthesisVoice exposes gender and
+    // quality; never claim that the Fish Speech model has been installed.
+    var orionVoice: AVSpeechSynthesisVoice? {
+        let preferred = availableVoices.filter { $0.gender == .male }
+        let choices = preferred.isEmpty ? availableVoices : preferred
+        return choices.sorted { a, b in
+            if (a.language == "pt-BR") != (b.language == "pt-BR") { return a.language == "pt-BR" }
+            if a.quality.rawValue != b.quality.rawValue { return a.quality.rawValue > b.quality.rawValue }
+            return a.name < b.name
+        }.first
+    }
+
+    var orionDescription: String {
+        guard let voice = orionVoice else { return "ORIÓN local: nenhuma voz portuguesa disponível." }
+        let match = voice.gender == .male ? "aproximação masculina" : "alternativa sem correspondência masculina"
+        return "ORIÓN local: \(voice.name) · \(voice.language) · \(match). Não é Fish Speech."
+    }
+
     private func permissions(for token: Int) async -> Bool {
         let microphone = await withCheckedContinuation { continuation in
             AVAudioApplication.requestRecordPermission { continuation.resume(returning: $0) }
@@ -171,9 +189,8 @@ final class VoiceServices: NSObject, ObservableObject, AVSpeechSynthesizerDelega
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { fail("Não há texto para falar."); return false }
         refreshVoices()
-        let chosen = voiceIdentifier.flatMap { id in availableVoices.first { $0.identifier == id } }
-            ?? availableVoices.first { $0.language == "pt-BR" }
-            ?? availableVoices.first
+        let orion = voiceIdentifier == nil || voiceIdentifier?.isEmpty == true
+        let chosen = orion ? orionVoice : availableVoices.first { $0.identifier == voiceIdentifier }
         guard let chosen else {
             fail("Nenhuma voz em português está disponível. Verifique as vozes do sistema.")
             return false
@@ -190,6 +207,7 @@ final class VoiceServices: NSObject, ObservableObject, AVSpeechSynthesizerDelega
         let utterance = AVSpeechUtterance(string: String(trimmed.prefix(2200)))
         utterance.voice = chosen
         utterance.rate = min(max(rate, 0.4), 0.6)
+        if orion { utterance.pitchMultiplier = 0.88 }
         activeUtterance = utterance
         isSpeaking = true
         synthesizer.speak(utterance)

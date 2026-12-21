@@ -7,7 +7,7 @@
   <meta name="description" content="TECNO LIGHT — assistente pessoal com inteligência no dispositivo.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>TECNO LIGHT 2.0.5</title>
+  <title>TECNO LIGHT 2.0.6</title>
   <link rel="stylesheet" href="./style.css">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icon-192.png">
@@ -18,7 +18,7 @@
     <header class="topbar">
       <div class="identity">
         <span class="wordmark">TECNO<span class="light"> LIGHT</span></span>
-        <span class="version">2.0.5</span>
+        <span class="version">2.0.6</span>
       </div>
       <a class="settings-link" href="#settings" aria-label="Ir para configurações">
         <span aria-hidden="true">⚙</span> <span>Configurações</span>
@@ -116,7 +116,7 @@
       <div class="panel-content">
         <label class="field-label" for="engineMode">Modo de inteligência</label>
         <select id="engineMode" aria-describedby="appleModeNotice" disabled>
-          <option value="web" selected>Modelo local no navegador</option>
+          <option value="web" selected>Modelo local no navegador (sem sair do TECNO)</option>
           <option value="apple" disabled>Apple Intelligence via Atalhos (iOS)</option>
           <option value="local">Utilidades locais · sem IA generativa</option>
         </select>
@@ -134,6 +134,9 @@
         </div>
         <hr>
         <label class="field-label" for="voice">Voz do TECNO</label>
+        <p class="hint" id="orionStatus" role="status">ORIÓN é o perfil de voz masculino e natural do TECNO. Piper Faber é um candidato neural experimental em português brasileiro.</p>
+        <button class="secondary-button wide" id="orionInstall" type="button" disabled>Baixar e testar ORIÓN (Piper Faber)</button>
+        <p class="hint">Cerca de 63 MB de pesos, além do runtime. A síntese usa WebAssembly/ONNX no navegador; o download e a compatibilidade precisam ser confirmados no dispositivo. A voz do sistema continua disponível.</p>
         <select id="voice" disabled><option value="">Verificando vozes disponíveis…</option></select>
         <label class="field-label rate-label" for="rate">Velocidade <output id="rateLabel" for="rate">1.0</output></label>
         <input type="range" id="rate" min=".7" max="1.3" step=".1" value="1" disabled>

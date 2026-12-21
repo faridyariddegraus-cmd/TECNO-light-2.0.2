@@ -1,4 +1,4 @@
-# TECNO LIGHT 2.0.5 — Apple-first
+# TECNO LIGHT 2.0.6 — Apple-first
 
 **Interface web:** https://faridyariddegraus-cmd.github.io/TECNO-light-2.0.2/web/
 
@@ -25,6 +25,10 @@ Escolha um modelo pequeno compatível detectado pelo catálogo WebLLM (Gemma tem
 
 ## Utilidades locais
 Digite /ajuda, /hora, /data, /projetos, /notas, /estado. Crie notas e projetos com /nota texto e /projeto nome. Funcionam sem GPU nem modelo; a voz ainda depende do navegador. As respostas são explicitamente determinísticas.
+
+## ORIÓN (VOX)
+ORIÓN é um perfil, não um modelo proprietário específico. A web disponibiliza a opção experimental Piper/VITS Faber em português brasileiro (aprox. 63 MB de pesos, mais runtime), via @diffusionstudio/vits-web 1.0.3. O download exige autorização, o cache OPFS é consultado, e a interface só habilita essa voz após gerar um WAV válido. O uso posterior verifica o cache; não ativa nova transferência de pesos sem autorização quando o cache desaparece. A execução real e a qualidade vocal exigem teste no aparelho; o runtime pode precisar de internet mesmo com pesos armazenados. Sem API paga ou serviço de inferência de voz.
+O app nativo usa o perfil local a partir das vozes Apple instaladas (não o Piper nem Fish Speech). A sessão do Foundation Models é preparada automaticamente na abertura, sem abrir Atalhos e sem ligar o microfone antes de autorização.
 
 ## VOX, memória e agentes
 A captura e a reprodução são independentes da IA. Reconhecimento local obrigatório por padrão. O usuário pode optar por serviços de voz do navegador que podem usar rede (consentimento da sessão, não é a IA do TECNO). Transcrição Apple exige toque em Enviar para abrir Atalhos, pois navegadores podem restringir lançamento externo sem gesto. Teste som, voz e reconhecimento separadamente. Não há full-duplex.

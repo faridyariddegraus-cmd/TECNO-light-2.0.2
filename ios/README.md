@@ -14,6 +14,8 @@ Projeto SwiftUI para iPhone e iPad com iOS 26 ou posterior. O app usa `SystemLan
 - O workflow `ios-native.yml` usa apenas runner padrão `macos-26` em repositório público e confirma compilação e permissões declaradas. Compilação não confirma funcionamento físico do modelo ou áudio.
 
 ## Funções
+- Preparação automática da sessão Apple quando o aplicativo entra em primeiro plano; pré-aquecimento omitido no modo de baixo consumo. Não abre Atalhos, não cria geração fictícia e não inicia o microfone sem ação.
+- ORIÓN é o perfil padrão de VOX: prefere uma voz masculina portuguesa instalada, com prioridade a pt-BR e qualidade mais alta; aplica tom ligeiramente mais grave. Se não existir uma voz masculina, informa a alternativa escolhida. Não representa pesos Fish Speech instalados.
 - Verificação real da disponibilidade do Apple Foundation Models e do português brasileiro.
 - Autoteste explícito que só declara geração bem-sucedida depois de receber texto não vazio do modelo.
 - Os 12 perfis consultivos são instruções diferentes aplicadas ao modelo local, não ferramentas de controle remoto. Mudar de perfil descarta a sessão anterior.

@@ -45,3 +45,15 @@ test('Native Foundation Models and speech use explicit on-device implementations
   assert.match(speech, /requiresOnDeviceRecognition = true/);
   assert.doesNotMatch(engine, /PrivateCloudComputeLanguageModel|URLSession/);
 });
+test('Native startup prepares Apple model without launching Shortcuts, ORION prefers available male voice',()=>{
+ const engine=read('ios/TecnoLight/AppleModelEngine.swift');
+ const ctl=read('ios/TecnoLight/AssistantController.swift');
+ const speech=read('ios/TecnoLight/VoiceServices.swift');
+ const ui=read('ios/TecnoLight/ContentView.swift');
+ assert.match(ui,/onAppear \{ assistant\.prepareOnOpen\(\)/);
+ assert.match(ctl,/apple\.prepare\(profile: selectedAgent\)/);
+ assert.match(engine,/session\?\.prewarm\(\)/);
+ assert.match(speech,/\$0\.gender == \.male/);
+ assert.match(speech,/pitchMultiplier = 0\.88/);
+ assert.doesNotMatch(ui,/shortcuts:\/\//);
+});

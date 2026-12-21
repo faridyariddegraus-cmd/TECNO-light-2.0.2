@@ -117,7 +117,7 @@ struct ContentView: View {
                     DisclosureGroup("Voz e diagnóstico") {
                         VStack(alignment: .leading, spacing: 12) {
                             Picker("Voz em português", selection: Binding(get: { assistant.selectedVoice }, set: { assistant.setVoice($0) })) {
-                                Text("Automática").tag("")
+                                Text("ORIÓN · perfil local").tag("")
                                 ForEach(voice.availableVoices, id: \.identifier) { voice in
                                     Text("\(voice.name) — \(voice.language)").tag(voice.identifier)
                                 }
@@ -129,6 +129,7 @@ struct ContentView: View {
                             .disabled(operationActive)
                             Toggle("Falar respostas", isOn: $assistant.speakAnswers)
                                 .disabled(operationActive)
+                            Text(voice.orionDescription).font(.caption).foregroundStyle(.secondary)
                             Button("Ouvir amostra") { assistant.previewVoice() }
                                 .disabled(operationActive)
                             Button("Atualizar vozes") { voice.refreshVoices() }
@@ -161,9 +162,9 @@ struct ContentView: View {
         }
         .preferredColorScheme(.dark)
         .tint(.cyan)
-        .onAppear { assistant.refreshAvailability(); animate = true }
+        .onAppear { assistant.prepareOnOpen(); animate = true }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { assistant.refreshAvailability() }
+            if phase == .active { assistant.prepareOnOpen() }
             else if phase == .background { assistant.stop() }
         }
     }
