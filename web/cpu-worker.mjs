@@ -1,5 +1,5 @@
 // CPU/WASM inference worker. The runtime/model URLs are fixed; no chat inference API.
-import {getCpuModel,CPU_CACHE,markerURL} from './cpu-catalog.mjs?v=2.0.7';
+import {getCpuModel,CPU_CACHE,markerURL} from './cpu-catalog.mjs?v=2.0.8';
 let active=null, generator=null;
 const reply=(id,type,fields={})=>self.postMessage({id,type,...fields});
 const runtimeURL='https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
@@ -74,7 +74,7 @@ self.addEventListener('message',async event=>{
     if(input.type==='start'&&!generator){reply(id,'result',{value:await setup(input,id)});}
     else if(input.type==='generate'&&generator){
       if(!Array.isArray(input.messages)||!input.messages.length||input.messages.some(m=>!['system','user','assistant'].includes(m.role)||typeof m.content!=='string'))throw new Error('Entrada inválida.');
-      const output=await generator(input.messages,{max_new_tokens:96,do_sample:false});
+      const output=await generator(input.messages,{max_new_tokens:input.conservative?48:96,do_sample:false});
       const text=clean(output);
       if(!text)throw new Error('O modelo CPU não gerou texto.');
       reply(id,'result',{value:text});

@@ -6,7 +6,7 @@ const create=()=>new Memory({getItem:()=>null,setItem(){throw Error('Should not 
 test('explicit offline status and command guide without pretending to use an LLM',()=>{
   const m=create();
   assert.match(localReply('/ajuda',m),/sem IA generativa/);
-  assert.match(localReply('Explique a física quântica',m),/só executa os comandos locais/);
+  assert.match(localReply('Explique a física quântica',m),/não usa IA generativa/);
   assert.match(localReply('/estado',m),/Geral.*apenas sessão/);
 });
 test('actual date and time from injected local clock',()=>{

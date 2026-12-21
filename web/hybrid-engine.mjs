@@ -1,10 +1,10 @@
 // Routes an EXPLICIT selected model to its backend. This is not silent fallback.
 import {ModelEngine as GpuEngine} from './engine.mjs';
-import {CpuEngine} from './cpu-engine.mjs?v=2.0.7';
+import {CpuEngine} from './cpu-engine.mjs?v=2.0.8';
 
 export class HybridEngine {
-  constructor({onStatus=()=>{},onProgress=()=>{},gpuEnvironment,cpuEnvironment,makeGPU,makeCPU}={}) {
-    this.onStatus=onStatus;this.onProgress=onProgress;this._state='idle';this._models=[];
+  constructor({onStatus=()=>{},onProgress=()=>{},gpuEnvironment,cpuEnvironment,makeGPU,makeCPU,mobileSafe=false}={}) {
+    this.onStatus=onStatus;this.onProgress=onProgress;this.mobileSafe=mobileSafe;this._state='idle';this._models=[];
     this._selected=null;this._probing=false;this._epoch=0;
     const sink=backend=>({
       onStatus:(state,message)=>{
@@ -12,7 +12,7 @@ export class HybridEngine {
       },
       onProgress:p=>{if(this._selected===backend)this.onProgress(p);}
     });
-    const gpuOpts={...sink('gpu'),environment:gpuEnvironment},cpuOpts={...sink('cpu'),environment:cpuEnvironment};
+    const gpuOpts={...sink('gpu'),environment:gpuEnvironment},cpuOpts={...sink('cpu'),environment:cpuEnvironment,conservative:mobileSafe};
     this.gpu=makeGPU?makeGPU(gpuOpts):new GpuEngine(gpuOpts);
     this.cpu=makeCPU?makeCPU(cpuOpts):new CpuEngine(cpuOpts);
   }
@@ -26,10 +26,10 @@ export class HybridEngine {
     if(this._probing||['loading','generating','stopping'].includes(this._state))throw new Error('Aguarde a operação anterior.');
     if(this.ready)return this.models;
     const epoch=++this._epoch; this._probing=true;this._status('probing','Detectando modelos para CPU e WebGPU.');
-    const [cpu,gpu]=await Promise.allSettled([this.cpu.probe(),this.gpu.probe()]);
+    const [cpu,gpu]=await Promise.allSettled([this.cpu.probe(),this.mobileSafe?Promise.resolve([]):this.gpu.probe()]);
     if(epoch!==this._epoch)throw new DOMException('Operação cancelada.','AbortError');
     this._probing=false;
-    const cpuModels=cpu.status==='fulfilled'?cpu.value:[];
+    const cpuModels=cpu.status==='fulfilled'?cpu.value.filter(m=>!this.mobileSafe||m.id==='cpu-smollm2-135m-q8'):[];
     const gpuModels=gpu.status==='fulfilled'?gpu.value.map(model=>({...model,backend:'gpu'})):[];
     // Small CPU candidate first on browsers without a supported GPU. Cached first.
     this._models=[...gpuModels,...cpuModels].sort((a,b)=>Number(b.cached===true)-Number(a.cached===true));
@@ -37,7 +37,7 @@ export class HybridEngine {
       const message='Nenhum modelo local detectado. '+String(cpu.reason?.message||'')+' '+String(gpu.reason?.message||'');
       this._status('error',message);throw new Error(message);
     }
-    this._status('idle',gpuModels.length?'Modelos CPU/WebGPU disponíveis para seleção; teste necessário.':'WebGPU indisponível. Selecione um modelo CPU experimental; sem download automático.');
+    this._status('idle',gpuModels.length?'Modelos CPU/WebGPU disponíveis para seleção; teste necessário.':this.mobileSafe?'iPhone: modo de memória reduzida; somente o menor modelo CPU experimental.':'WebGPU indisponível. Selecione um modelo CPU experimental; sem download automático.');
     return this.models;
   }
   async start(id,options={}){

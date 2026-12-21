@@ -1,4 +1,4 @@
-import {CPU_MODELS, getCpuModel, modelIsCached} from './cpu-catalog.mjs?v=2.0.7';
+import {CPU_MODELS, getCpuModel, modelIsCached} from './cpu-catalog.mjs?v=2.0.8';
 import {boundMessages} from './engine.mjs';
 const abortError = () => new DOMException('Operação cancelada.', 'AbortError');
 const MB=1024*1024;
@@ -17,12 +17,12 @@ const defaultEnvironment={
   navigator:globalThis.navigator, secure:globalThis.isSecureContext,
   supported:()=>typeof WebAssembly==='object'&&typeof Worker==='function',
   cache:globalThis.caches, base:globalThis.location?.href,
-  createWorker:()=>new Worker(new URL('./cpu-worker.mjs?v=2.0.7',import.meta.url),{type:'module'}),
+  createWorker:()=>new Worker(new URL('./cpu-worker.mjs?v=2.0.8',import.meta.url),{type:'module'}),
 };
 
 export class CpuEngine {
-  constructor({onStatus=()=>{},onProgress=()=>{},environment={}}={}) {
-    this.env={...defaultEnvironment,...environment};
+  constructor({onStatus=()=>{},onProgress=()=>{},environment={},conservative=false}={}) {
+    this.env={...defaultEnvironment,...environment};this.conservative=conservative;
     this.onStatus=onStatus; this.onProgress=onProgress; this._state='idle';
     this._model=null; this._worker=null; this._active=null; this._pendingStart=null; this._probeToken=null;this._models=[]; this._seq=0;
   }
@@ -98,7 +98,7 @@ export class CpuEngine {
       this._dropWorker();
       this._status('loading',model.cached?'Inicializando modelo CPU em cache.':'Instalando modelo CPU autorizado; aguarde o primeiro teste.');
       worker=this.env.createWorker();this._worker=worker;
-      const result=await this._call(worker,{type:'start',modelId:id,allowDownload:allowDownload===true},20*60*1000);
+      const result=await this._call(worker,{type:'start',modelId:id,allowDownload:allowDownload===true,conservative:this.conservative},20*60*1000);
       if(this._pendingStart!==token||this._worker!==worker)throw abortError();
       if(result?.tested!==true)throw new Error('O modelo CPU não confirmou uma inferência real.');
       model.cached=await within(modelIsCached(this.env.cache,id,this.env.base),5000,false);
@@ -116,11 +116,11 @@ export class CpuEngine {
   async generate(messages){
     if(!this.ready||this._active||this._pendingStart)throw new Error('O motor CPU ainda não está pronto.');
     if(!Array.isArray(messages)||!messages.length||messages.some(m=>!['system','user','assistant'].includes(m.role)||typeof m.content!=='string'))throw new Error('Mensagens inválidas.');
-    const bounded=boundMessages(messages,{budget:1600});
+    const bounded=boundMessages(messages,{budget:this.conservative?960:1600});
     const worker=this._worker;
     this._status('generating',bounded.shortened?'Processando no dispositivo; histórico antigo reduzido.':'Processando no dispositivo por CPU.');
     try{
-      const result=await this._call(worker,{type:'generate',messages:bounded.messages},180000);
+      const result=await this._call(worker,{type:'generate',messages:bounded.messages,conservative:this.conservative},180000);
       if(this._worker!==worker)throw abortError();
       if(typeof result!=='string'||!result.trim())throw new Error('O modelo CPU retornou resposta vazia.');
       this._status('ready','Resposta local disponível.');

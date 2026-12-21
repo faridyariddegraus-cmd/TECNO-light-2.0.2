@@ -5,8 +5,8 @@ import vm from 'node:vm';
 
 const read = name => readFileSync(new URL('../web/' + name, import.meta.url));
 const sw = read('sw.js').toString('utf8');
-const assets = ['index.html', 'index.html?v=2.0.7', 'style.css', 'main.js', 'main.js?v=2.0.7', 'engine.mjs', 'hybrid-engine.mjs', 'hybrid-engine.mjs?v=2.0.7', 'cpu-engine.mjs', 'cpu-engine.mjs?v=2.0.7', 'cpu-catalog.mjs', 'cpu-catalog.mjs?v=2.0.7', 'cpu-worker.mjs', 'cpu-worker.mjs?v=2.0.7', 'model-worker.mjs', 'voice.mjs', 'voice.mjs?v=2.0.7', 'orion.mjs', 'orion.mjs?v=2.0.7', 'orion-worker.mjs', 'orion-worker.mjs?v=2.0.7',
-  'memory.mjs', 'memory.mjs?v=2.0.7', 'vault.mjs', 'turn.mjs', 'turn.mjs?v=2.0.7', 'apple-shortcut.mjs', 'apple-shortcut.mjs?v=2.0.7', 'local-tools.mjs', 'local-tools.mjs?v=2.0.7', 'pwa.mjs', 'manifest.webmanifest',
+const assets = ['index.html', 'index.html?v=2.0.8', 'style.css', 'style.css?v=2.0.8', 'main.js', 'main.js?v=2.0.8', 'engine.mjs', 'hybrid-engine.mjs', 'hybrid-engine.mjs?v=2.0.8', 'cpu-engine.mjs', 'cpu-engine.mjs?v=2.0.8', 'cpu-catalog.mjs', 'cpu-catalog.mjs?v=2.0.8', 'cpu-worker.mjs', 'cpu-worker.mjs?v=2.0.8', 'model-worker.mjs', 'voice.mjs', 'voice.mjs?v=2.0.8', 'orion.mjs', 'orion.mjs?v=2.0.8', 'orion-worker.mjs', 'orion-worker.mjs?v=2.0.8',
+  'memory.mjs', 'memory.mjs?v=2.0.8', 'vault.mjs', 'turn.mjs', 'turn.mjs?v=2.0.8', 'apple-shortcut.mjs', 'apple-shortcut.mjs?v=2.0.8', 'local-tools.mjs', 'local-tools.mjs?v=2.0.8', 'pwa.mjs', 'recovery.mjs', 'recovery.mjs?v=2.0.8', 'manifest.webmanifest',
   'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 test('manifest uses installable relative subpath and actual icon dimensions', () => {
@@ -15,7 +15,7 @@ test('manifest uses installable relative subpath and actual icon dimensions', ()
   for (const key of ['id','scope']) {
     assert.equal(new URL(manifest[key],scope).href,scope);
   }
-  assert.equal(new URL(manifest.start_url,scope).href,scope+'index.html?v=2.0.7');
+  assert.equal(new URL(manifest.start_url,scope).href,scope+'index.html?v=2.0.8');
   assert.equal(manifest.display,'standalone');
   for (const dimension of [192,512]) {
     const icon=manifest.icons.find(i => i.sizes===dimension+'x'+dimension);
@@ -30,7 +30,7 @@ test('manifest uses installable relative subpath and actual icon dimensions', ()
 test('all shell assets exist and the page advertises the manifest', () => {
   for (const file of assets) assert.ok(existsSync(new URL('../web/'+file, import.meta.url)), file);
   const html=read('index.html').toString();
-  assert.match(html,/src="\.\/main\.js\?v=2\.0\.7"/);
+  assert.match(html,/src="\.\/main\.js\?v=2\.0\.8"/);
   assert.match(html,/rel=["']manifest["'][^>]*href=["']\.\/manifest\.webmanifest["']/i);
   assert.match(html,/rel=["']apple-touch-icon["'][^>]*href=["']\.\/icon-192\.png["']/i);
 });
@@ -94,7 +94,7 @@ test('install atomically caches only known public files without credentials',asy
   }
   assert.equal(await w.request('./',{mode:'navigate'}),'cached '+w.scope+'index.html');
   assert.equal(await w.request('index.html',{mode:'navigate'}),'cached '+w.scope+'index.html');
-  assert.equal(await w.request('index.html?v=2.0.7',{mode:'navigate'}),'cached '+w.scope+'index.html?v=2.0.7');
+  assert.equal(await w.request('index.html?v=2.0.8',{mode:'navigate'}),'cached '+w.scope+'index.html?v=2.0.8');
   assert.equal(await w.request('main.js'),'cached '+w.scope+'main.js');
   for(const name of assets.filter(n=>n.includes('?v='))) assert.equal(await w.request(name),'cached '+w.scope+name);
 });

@@ -246,3 +246,41 @@ test('final result automatically closes the recognition turn if browser waits in
   assert.equal(await p, 'Envio automático');
   assert.ok(calls.includes('recognition-stop'));
 });
+
+test('iPhone handoff waits after native completion, without aborting ended capture',async()=>{
+  const {env,instances,calls,utterances}=mock();
+  const voice=new Voice({env,transitionDelayMs:20});
+  const p=voice.listen();
+  const capture=instances.at(-1);
+  capture.onresult({results:[result('Olá',true)]});
+  capture.onend();
+  assert.equal(voice.listening,true,'ownership retained during audio-session release');
+  assert.equal(utterances.length,0);
+  assert.equal(await p,'Olá');
+  assert.equal(voice.listening,false);
+  assert.ok(!calls.includes('recognition-abort'));
+  const spoken=voice.speak('Teste');
+  const u=utterances.at(-1),duplicate=u.onend;
+  u.onstart();u.onend();duplicate();
+  assert.equal(voice.speaking,true,'no immediate re-entry from native callback');
+  await spoken;assert.equal(voice.speaking,false);
+  assert.equal(utterances.length,1);
+});
+test('cancel during iPhone audio-session handoff does not abort an ended recognizer',async()=>{
+  const {env,instances,calls}=mock();
+  const voice=new Voice({env,transitionDelayMs:20});
+  const p=voice.listen();
+  instances.at(-1).onresult({results:[result('Olá',true)]});
+  instances.at(-1).onend();voice.stop();
+  await assert.rejects(p,{name:'AbortError'});
+  assert.ok(!calls.includes('recognition-abort'));
+});
+test('repeated UI diagnostics do not allocate native recognition or enumerate voices repeatedly',()=>{
+  const {env,instances}=mock();
+  let reads=0;const original=env.speechSynthesis.getVoices;
+  env.speechSynthesis.getVoices=()=>{reads++;return original()};
+  const voice=new Voice({env});
+  for(let i=0;i<100;i++){voice.diagnostics();voice.canListen();voice.canSpeak();voice.listVoices();}
+  assert.equal(instances.length,1);assert.equal(reads,1);
+  voice.refreshVoices();assert.equal(reads,2);
+});

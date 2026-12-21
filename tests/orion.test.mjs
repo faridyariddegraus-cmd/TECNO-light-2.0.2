@@ -34,3 +34,12 @@ test('ORION does not load runtime when browser lacks OPFS or audio',async()=>{
  const v=new OrionVoice({env:{},load:()=>{throw Error('unexpected')}});
  await assert.rejects(v.prepare({allowDownload:true}),/OPFS/);
 });
+
+test('ORIÓN release disposes idle runtime and disables the neural voice without deleting files',()=>{
+ let disposed=0,closed=0;
+ const voice=new OrionVoice({env:{}});
+ voice.lib={dispose(){disposed++}};voice.ready=true;
+ voice.context={close(){closed++;return Promise.resolve()}};
+ voice.release();
+ assert.equal(disposed,1);assert.equal(closed,1);assert.equal(voice.ready,false);assert.equal(voice.lib,null);
+});

@@ -54,13 +54,16 @@ function rank(voice) {
 }
 export class Voice {
   constructor({onStatus = () => {}, env = globalThis, startTimeoutMs = 8000,
-    recognitionTimeoutMs = 60000, utteranceTimeoutMs = null, finalDelayMs = 500} = {}) {
+    recognitionTimeoutMs = 60000, utteranceTimeoutMs = null, finalDelayMs = 500, transitionDelayMs = 0} = {}) {
     this.env = env;
     this.onStatus = onStatus;
     this.startTimeoutMs = startTimeoutMs;
     this.recognitionTimeoutMs = recognitionTimeoutMs;
     this.utteranceTimeoutMs = utteranceTimeoutMs;
     this.finalDelayMs = finalDelayMs;
+    this.transitionDelayMs = transitionDelayMs;
+    this.voiceCache = null;
+    this.recognitionCapability = null;
     this.operation = null;
     this.primedKey = null;
     this.localRecognitionState = 'unknown';
@@ -77,8 +80,11 @@ export class Voice {
     try { this.onStatus(status); } catch { /* UI observers do not own the audio lifecycle. */ }
   }
 
-  _voices() {
-    try { return Array.from(this.synthesis?.getVoices() || []); } catch { return []; }
+  _voices(refresh = false) {
+    if (this.voiceCache === null || refresh) {
+      try { this.voiceCache = Array.from(this.synthesis?.getVoices() || []); } catch { this.voiceCache = []; }
+    }
+    return [...this.voiceCache];
   }
 
   listVoices() {
@@ -88,21 +94,29 @@ export class Voice {
     }));
   }
 
+  refreshVoices() { this._voices(true); return this.listVoices(); }
+
   onVoicesChanged(callback) {
     const synth = this.synthesis;
     if (!synth?.addEventListener) return () => {};
-    const handler = () => callback(this.listVoices());
+    const handler = () => { this._voices(true); callback(this.listVoices()); };
     synth.addEventListener('voiceschanged', handler);
     return () => synth.removeEventListener('voiceschanged', handler);
   }
 
   diagnostics() {
     const Recognition = this.recognitionCtor;
-    let localRecognition = false;
-    try {
-      if (Recognition) localRecognition = 'processLocally' in Recognition.prototype ||
-        'processLocally' in new Recognition();
-    } catch { /* unsupported */ }
+    // Query capabilities once rather than constructing native recognizers
+    // on every UI refresh, especially while the microphone is active.
+    if (this.recognitionCapability?.ctor !== Recognition || !this.recognitionCapability) {
+      let local = false;
+      try {
+        if (Recognition) local = 'processLocally' in Recognition.prototype ||
+          'processLocally' in new Recognition();
+      } catch { /* unsupported */ }
+      this.recognitionCapability = {ctor: Recognition, local};
+    }
+    const localRecognition = this.recognitionCapability.local;
     return {
       recognition: !!Recognition,
       synthesis: !!(this.synthesis && this.env.SpeechSynthesisUtterance),
@@ -198,8 +212,8 @@ export class Voice {
     if (op.target) for (const name of op.handlers) op.target[name] = null;
     if (terminate) {
       try {
-        if (op.kind === 'listen') op.target.abort();
-        else op.synth.cancel();
+        if (op.kind === 'listen') { if (!op.ended) op.target.abort(); }
+        else if (!op.utteranceEnded) op.synth.cancel();
       } catch { /* the operation has already ended */ }
     }
     this._status(error ? error.message : 'Pronto');
@@ -290,8 +304,18 @@ export class Voice {
       };
       target.onend = () => {
         if (this.operation !== op) return;
-        if (op.final) this._settle(op, null, op.final);
-        else this._settle(op, new VoiceError('Nenhuma transcrição final. Tente novamente ou digite.', 'no-speech'));
+        if (op.ended) return;
+        op.ended = true;
+        op.finishing = true;
+        for (const timer of ['start','max','final','finish']) this._clear(op,timer);
+        for (const name of op.handlers) target[name] = null;
+        const complete = () => {
+          if (op.final) this._settle(op, null, op.final);
+          else this._settle(op, new VoiceError('Nenhuma transcrição final. Tente novamente ou digite.', 'no-speech'));
+        };
+        // Let WebKit release its audio session before inference or synthesis.
+        if (this.transitionDelayMs) this._schedule(op,'handoff',this.transitionDelayMs,complete);
+        else complete();
       };
       this._schedule(op, 'start', this.startTimeoutMs, () => this._settle(op,
         new VoiceError('O microfone não iniciou. Verifique permissões e toque novamente.', 'timeout'), undefined, true));
@@ -341,6 +365,7 @@ export class Voice {
           return;
         }
         op.target = target;
+        op.utteranceEnded = false;
         let started = false;
         const current = () => this.operation === op && op.target === target;
         target.onstart = () => {
@@ -357,22 +382,29 @@ export class Voice {
             code));
         };
         target.onend = event => {
-          if (!current()) return;
+          if (!current() || op.utteranceEnded) return;
           // Some WebKit versions omit onstart. Accept a real elapsed speech
           // duration, but never call an instantaneous end a successful test.
           if (!started && !(Number.isFinite(event?.elapsedTime) && event.elapsedTime > 0)) {
             fail(new VoiceError('A reprodução terminou sem confirmação de áudio. Toque em ouvir e teste o volume.', 'unconfirmed'));
             return;
           }
+          op.utteranceEnded = true;
           this._clear(op, 'start');
           this._clear(op, 'max');
           for (const h of op.handlers) target[h] = null;
           index++;
-          if (index < chunks.length) advance();
-          else {
-            this.primedKey = key;
-            this._settle(op, null, undefined);
-          }
+          const next = () => {
+            if (index < chunks.length) advance();
+            else {
+              this.primedKey = key;
+              this._settle(op, null, undefined);
+            }
+          };
+          // Avoid re-entering WebKit's speech engine (or reopening mic)
+          // directly from its native completion callback.
+          if (this.transitionDelayMs) this._schedule(op,'handoff',this.transitionDelayMs,next);
+          else next();
         };
         this._schedule(op, 'start', this.startTimeoutMs, () => fail(
           new VoiceError('A voz não iniciou. Toque em reproduzir novamente e verifique o volume.', 'timeout')));

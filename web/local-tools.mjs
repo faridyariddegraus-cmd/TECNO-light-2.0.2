@@ -40,7 +40,7 @@ function noteList(memory) {
 // Exact, explicitly requested, reversible local operations only.
 export function localCommand(input) {
  if(typeof input!=='string'||!input.trim())return null;
- const raw=input.trim(),cmd=normalized(raw);
+ const raw=input.trim(),cmd=normalized(raw).replace(/^tecno[, ]+/, '');
  const slash=raw.match(/^\/(nota|projeto)(?:\s+([\s\S]+))?$/i);
  if(slash)return {action:slash[1].toLowerCase(),content:(slash[2]||'').trim()};
  const voice=raw.match(/^(?:tecno[, ]+)?(anote|crie (?:um )?projeto|ative (?:o )?projeto|selecione (?:o )?projeto)(?:\s+|:\s*)([\s\S]+)$/i);
@@ -56,7 +56,7 @@ export function localCommand(input) {
 export function localReply(input,memory,{now=()=>new Date(),timeZone}={}) {
   if(typeof input!=='string'||!input.trim())return HELP;
   const raw=input.trim();
-  const cmd=normalized(raw);
+  const cmd=normalized(raw).replace(/^tecno[, ]+/, '');
   // State mutations are deliberately limited to explicit commands, including spoken form.
   const mutation=localCommand(raw);
   if(mutation&&mutation.action!=='read'){
@@ -92,6 +92,6 @@ export function localReply(input,memory,{now=()=>new Date(),timeZone}={}) {
     case '/estado':case 'estado':case 'status':
       return 'Modo de utilidades locais (sem IA generativa). Projeto ativo: '+memory.currentProject.name+'. Memória: '+(memory.unlocked?'cofre aberto; gravação depende de salvamento protegido.':'apenas sessão.')+'';
     default:
-      return 'Este modo não usa IA generativa: só executa os comandos locais disponíveis. Digite /ajuda para consultar os comandos ou escolha um motor de IA.';
+      return 'Este modo não usa IA generativa. Posso informar o horário e a data, criar notas ou organizar projetos. Diga ajuda para consultar comandos, ou prepare um motor de IA para perguntas gerais.';
   }
 }

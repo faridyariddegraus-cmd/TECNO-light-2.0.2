@@ -12,7 +12,7 @@ const withTimeout=(promise,ms,message)=>new Promise((resolve,reject)=>{
  Promise.resolve(promise).then(v=>{clearTimeout(timer);resolve(v)},e=>{clearTimeout(timer);reject(e)});
 });
 function workerLibrary(env){
- const worker=new env.Worker(new URL('./orion-worker.mjs?v=2.0.7',import.meta.url),{type:'module'});
+ const worker=new env.Worker(new URL('./orion-worker.mjs?v=2.0.8',import.meta.url),{type:'module'});
  const pending=new Map();let next=0,closed=false;
  const dispose=(message='Worker de voz encerrado.')=>{
   if(closed)return;closed=true;worker.terminate();
@@ -124,6 +124,14 @@ export class OrionVoice {
    this._status('Reprodução ORIÓN concluída.');
   }catch(e){if(op.cancelled)throw abort();if(this.lib?.closed)this.lib=null;throw e}
   finally{if(this.operation===op)this.operation=null;if(op.cancelled)this._status('ORIÓN interrompido.');}
+ }
+ release(){
+  if(this.busy||this.operation)throw Error('Aguarde a operação ORIÓN.');
+  this.lib?.dispose?.('Runtime de voz liberado para economizar memória.');
+  this.lib=null;this.ready=false;
+  const ctx=this.context;this.context=null;this.resumePromise=null;
+  try{Promise.resolve(ctx?.close?.()).catch(()=>{})}catch{}
+  this._status('ORIÓN descarregado. Arquivos locais preservados.');
  }
  stop(){
   const op=this.operation;if(!op)return;

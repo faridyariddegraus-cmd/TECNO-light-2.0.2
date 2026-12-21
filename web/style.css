@@ -139,3 +139,10 @@ footer { padding:10px 0; font-size:.74rem; color:#91adb9; text-align:center; }
 
 #voiceCheck { margin: 10px auto 0; padding: 8px 14px; min-height: 44px; font-size: .86rem; }
 #quickStatus { margin: 9px auto 3px; }
+
+/* ZERO: lighter iOS animation, avoiding animated shadows and filters. */
+.orb[data-mobile-safe="true"] { animation:mobile-breathe 5s ease-in-out infinite; }
+.orb[data-mobile-safe="true"]:is([data-state="listening"],[data-state="thinking"],[data-state="speaking"],[data-state="generating"],[data-state="loading"]) { animation:mobile-breathe 2s ease-in-out infinite; }
+.orb[data-mobile-safe="true"][data-state="error"] { animation:none; }
+@keyframes mobile-breathe { 0%,100% { transform:scale(1); } 50% { transform:scale(1.035); } }
+@media(prefers-reduced-motion:reduce) { .orb[data-mobile-safe="true"] { animation:none!important; } }
