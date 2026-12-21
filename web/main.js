@@ -1,22 +1,88 @@
 const $=id=>document.getElementById(id);
-const status=message=>{$('status').textContent=message;$('orb').classList.toggle('active',/Ouvindo|Falando/.test(message));};
-const engines=[
-{id:'apple',name:'Apple Foundation Models (app iOS)',available:false,reason:'Não acessível pelo navegador; exige aplicativo nativo e dispositivo compatível.'},
-{id:'local',name:'Modelo local embarcado',available:false,reason:'Nenhum modelo generativo foi instalado neste protótipo.'},
-{id:'api',name:'APIs externas (desativadas)',available:false,reason:'Desativadas por decisão do usuário; nenhuma chave necessária.'}
-];
-for(const engine of engines){const option=document.createElement('option');option.value=engine.id;option.textContent=engine.name+' — indisponível';option.disabled=!engine.available;$('engine').append(option);}
-$('engineInfo').textContent='Nenhuma IA generativa ativa neste protótipo. A detecção nativa será implementada no aplicativo.';
-let voices=[];const synth=window.speechSynthesis;
-function loadVoices(){voices=synth?.getVoices()||[];$('voice').replaceChildren();if(!voices.length){const opt=new Option('Nenhuma voz detectada','');$('voice').add(opt);return;}const preferred=localStorage.getItem('tecno.voice');voices.forEach((v,i)=>{const opt=new Option(v.name+' · '+v.lang,String(i));$('voice').add(opt);});const match=voices.findIndex(v=>v.voiceURI===preferred);const pt=voices.findIndex(v=>v.lang.toLowerCase().startsWith('pt'));$('voice').value=String(match>=0?match:pt>=0?pt:0);}
-loadVoices();if(synth)synth.onvoiceschanged=loadVoices;
-$('voice').onchange=()=>{const v=voices[Number($('voice').value)];if(v)localStorage.setItem('tecno.voice',v.voiceURI);};
-$('rate').oninput=()=>{$('rateLabel').value=Number($('rate').value).toFixed(1);};
-function speak(text){if(!synth){status('Síntese de voz indisponível');return;}synth.cancel();const u=new SpeechSynthesisUtterance(text);u.voice=voices[Number($('voice').value)]||null;u.lang=u.voice?.lang||'pt-BR';u.rate=Number($('rate').value);u.onstart=()=>status('Falando');u.onend=()=>status('Pronto');u.onerror=()=>status('Falha na síntese vocal');synth.speak(u);}
-$('preview').onclick=()=>speak('Olá. Sou o TECNO LIGHT. Esta é uma demonstração da voz selecionada.');
+const status=m=>{$('status').textContent=m;$('orb').classList.toggle('active',/Ouvindo|Falando|Pensando/.test(m));};
+const speech=window.speechSynthesis;
 const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-let recognition=null;
+let voices=[], recognition=null, llm=null, busy=false, continuous=false, history=[];
+let webllm=null, modelIDs=[];
+const loadButton=$('load');
+const setProgress=m=>$('progress').textContent=m;
+const autoloadKey='tecno.gemma.autoload';
+$('autoload').checked=localStorage.getItem(autoloadKey)==='yes';
+$('autoload').onchange=()=>localStorage.setItem(autoloadKey,$('autoload').checked?'yes':'no');
+function loadVoices(){
+ voices=speech?.getVoices()||[];const prev=localStorage.getItem('tecno.voice');$('voice').replaceChildren();
+ if(!voices.length){$('voice').add(new Option('Nenhuma voz detectada',''));return;}
+ voices.forEach((v,i)=>$('voice').add(new Option(v.name+' · '+v.lang,String(i))));
+ const selected=voices.findIndex(v=>v.voiceURI===prev),pt=voices.findIndex(v=>v.lang.toLowerCase().startsWith('pt'));
+ $('voice').value=String(selected>=0?selected:pt>=0?pt:0);
+}
+loadVoices();if(speech)speech.onvoiceschanged=loadVoices;
+$('voice').onchange=()=>{const v=voices[Number($('voice').value)];if(v)localStorage.setItem('tecno.voice',v.voiceURI)};
+$('rate').oninput=()=>$('rateLabel').value=Number($('rate').value).toFixed(1);
+function say(text,thenListen=false){
+ if(!speech){status('Resposta pronta, mas síntese de voz indisponível');return;}
+ speech.cancel();const utterance=new SpeechSynthesisUtterance(text);
+ utterance.voice=voices[Number($('voice').value)]||null;utterance.lang=utterance.voice?.lang||'pt-BR';utterance.rate=Number($('rate').value);
+ utterance.onstart=()=>status('Falando');
+ utterance.onend=()=>{status('Pronto');if(thenListen&&continuous)startListening()};
+ utterance.onerror=()=>status('Falha ao reproduzir voz');
+ speech.speak(utterance);
+}
+$('preview').onclick=()=>say('Olá, sou o TECNO LIGHT. Esta é a voz escolhida.');
+function stopRecognition(){if(recognition){const old=recognition;recognition=null;try{old.stop()}catch{}}}
+function startListening(){
+ if(!SpeechRecognition){status('Reconhecimento de voz indisponível');return;}
+ if(busy||!llm){status('Inicie Gemma antes de conversar');return;}
+ stopRecognition();speech?.cancel();
+ const r=new SpeechRecognition();recognition=r;r.lang='pt-BR';r.interimResults=true;r.continuous=false;
+ let finalText='';
+ r.onstart=()=>status('Ouvindo');
+ r.onresult=e=>{let interim='';for(let i=0;i<e.results.length;i++){if(e.results[i].isFinal)finalText+=e.results[i][0].transcript+' ';else interim+=e.results[i][0].transcript;} $('transcript').value=(finalText+interim).trim();};
+ r.onerror=e=>{if(recognition===r){recognition=null;status('Falha na escuta: '+e.error)}};
+ r.onend=()=>{if(recognition!==r)return;recognition=null;if(finalText.trim())generate(finalText.trim());else status('Nenhuma fala detectada')};
+ try{r.start()}catch(e){status('Falha ao iniciar microfone: '+e.message)}
+}
 $('listen').disabled=!SpeechRecognition;
-if(!SpeechRecognition)status('Reconhecimento de fala não disponível neste navegador');
-$('listen').onclick=()=>{if(!SpeechRecognition)return;synth?.cancel();if(recognition){recognition.stop();recognition=null;}const r=new SpeechRecognition();recognition=r;r.lang='pt-BR';r.continuous=true;r.interimResults=true;r.onstart=()=>status('Ouvindo');r.onresult=e=>{let s='';for(let i=0;i<e.results.length;i++)s+=e.results[i][0].transcript+' ';$('transcript').value=s.trim();};r.onerror=e=>status('Erro de reconhecimento: '+e.error);r.onend=()=>{if(recognition===r){recognition=null;status('Escuta encerrada');}};try{r.start();}catch(e){status('Não foi possível iniciar a escuta');}};
-$('stop').onclick=()=>{recognition?.stop();recognition=null;synth?.cancel();status('Interrompido');};
+$('listen').onclick=()=>{continuous=true;startListening()};
+$('send').onclick=()=>{continuous=false;stopRecognition();generate($('transcript').value.trim())};
+$('stop').onclick=()=>{continuous=false;stopRecognition();speech?.cancel();if(llm?.interruptGenerate)llm.interruptGenerate();status('Interrompido')};
+async function generate(input){
+ if(!input||busy)return;
+ if(!llm){status('Gemma ainda não foi iniciado');return;}
+ busy=true;status('Pensando');$('reply').value='';
+ const messages=[{role:'system',content:'Você é TECNO LIGHT, um assistente pessoal que responde em português brasileiro com clareza, naturalidade e frases adequadas para fala. Nunca invente ações, acessos ou informações.'},...history.slice(-8),{role:'user',content:input}];
+ try{
+  const result=await llm.chat.completions.create({messages,temperature:0.65,max_tokens:220});
+  const answer=result.choices?.[0]?.message?.content?.trim()||'Não consegui formular uma resposta.';
+  $('reply').value=answer;history.push({role:'user',content:input},{role:'assistant',content:answer});
+  say(answer,true);
+ }catch(e){status('Erro de geração: '+e.message);continuous=false}
+ finally{busy=false}
+}
+async function prepare(){
+ if(!navigator.gpu){status('WebGPU indisponível neste navegador');$('engineInfo').textContent='Este dispositivo/navegador não pode executar o Gemma com este motor web. Use um navegador com WebGPU ou um aplicativo nativo.';loadButton.disabled=true;return;}
+ try{
+  status('Consultando modelos locais compatíveis');
+  webllm=await import('https://esm.sh/@mlc-ai/web-llm@0.2.80');
+  modelIDs=webllm.prebuiltAppConfig.model_list.filter(m=>/gemma/i.test(m.model_id)).map(m=>m.model_id);
+  $('engine').replaceChildren();
+  if(!modelIDs.length)throw Error('Esta versão do motor não oferece Gemma pré-configurado.');
+  modelIDs.forEach(id=>$('engine').add(new Option(id,id)));
+  const saved=localStorage.getItem('tecno.gemma.model');if(modelIDs.includes(saved))$('engine').value=saved;
+  $('engineInfo').textContent='Modelos disponíveis no catálogo WebLLM. Compatibilidade e espaço necessários ainda serão verificados ao carregar.';
+  status('Gemma disponível para inicialização');
+  if($('autoload').checked)await startGemma();
+ }catch(e){status('Falha ao preparar Gemma');$('engineInfo').textContent=e.message;loadButton.disabled=true}
+}
+async function startGemma(){
+ if(!webllm||busy||llm)return;
+ busy=true;loadButton.disabled=true;status('Carregando Gemma');
+ const model=$('engine').value;localStorage.setItem('tecno.gemma.model',model);
+ try{
+  llm=await webllm.CreateMLCEngine(model,{initProgressCallback:p=>{setProgress(p.text||Math.round((p.progress||0)*100)+'%');}});
+  status('Gemma pronto para conversar');setProgress('Modelo carregado com sucesso. Respostas geradas no dispositivo.');
+ }catch(e){llm=null;status('Gemma não pôde iniciar');setProgress(e.message);loadButton.disabled=false}
+ finally{busy=false}
+}
+loadButton.onclick=startGemma;
+prepare();
